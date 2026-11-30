@@ -8,13 +8,13 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.sendspinlite.BuildConfig
+import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
-import org.json.JSONObject
 
 internal object OwsUpdater {
     private const val API = "https://api.github.com/repos/sin7ek/sendspinlite-ows/releases"
@@ -55,7 +55,10 @@ internal object OwsUpdater {
             .maxByOrNull { it.code }
     }
 
-    private fun isEligible(item: JSONObject, beta: Boolean): Boolean {
+    private fun isEligible(
+        item: JSONObject,
+        beta: Boolean,
+    ): Boolean {
         val tag = item.getString("tag_name")
         val assets = item.getJSONArray("assets")
         val names = (0 until assets.length()).map { assets.getJSONObject(it).getString("name") }
@@ -77,7 +80,10 @@ internal object OwsUpdater {
         return Release(tag, item.optString("body"), code, sha, "$base/$APK")
     }
 
-    fun download(context: Context, release: Release): File {
+    fun download(
+        context: Context,
+        release: Release,
+    ): File {
         val dir = File(context.filesDir, "updates").apply { mkdirs() }
         val tmp = File.createTempFile("ows-", ".apk", dir)
         val conn = connection(release.url)
@@ -98,7 +104,11 @@ internal object OwsUpdater {
         }
     }
 
-    private fun copyAndDigest(input: InputStream, output: OutputStream, digest: MessageDigest) {
+    private fun copyAndDigest(
+        input: InputStream,
+        output: OutputStream,
+        digest: MessageDigest,
+    ) {
         var total = 0L
         val buffer = ByteArray(COPY_BUFFER_BYTES)
         var count = input.read(buffer)
@@ -112,7 +122,11 @@ internal object OwsUpdater {
     }
 
     @Suppress("DEPRECATION")
-    fun verify(context: Context, file: File, expectedCode: Int) {
+    fun verify(
+        context: Context,
+        file: File,
+        expectedCode: Int,
+    ) {
         val pm = context.packageManager
         val flags = PackageManager.GET_SIGNATURES
         val archive = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: error("Invalid APK")
@@ -126,7 +140,11 @@ internal object OwsUpdater {
         check(trusted.isNotEmpty() && actual == trusted) { "APK signing certificate differs from installed app" }
     }
 
-    fun install(context: Context, file: File, release: Release): Boolean {
+    fun install(
+        context: Context,
+        file: File,
+        release: Release,
+    ): Boolean {
         ApkChecksum.verifyChecksum(file, release.sha)
         verify(context, file, release.code)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
@@ -136,10 +154,12 @@ internal object OwsUpdater {
             return false
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        })
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            },
+        )
         return true
     }
 }
@@ -147,11 +167,16 @@ internal object OwsUpdater {
 private object ApkChecksum {
     private const val BYTE_MASK = 0xff
     private const val BUFFER_BYTES = 65_536
-    fun hex(bytes: ByteArray): String = bytes.joinToString("") {
-        "%02x".format(it.toInt() and BYTE_MASK)
-    }
 
-    fun verifyChecksum(file: File, expected: String) {
+    fun hex(bytes: ByteArray): String =
+        bytes.joinToString("") {
+            "%02x".format(it.toInt() and BYTE_MASK)
+        }
+
+    fun verifyChecksum(
+        file: File,
+        expected: String,
+    ) {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buffer = ByteArray(BUFFER_BYTES)
@@ -163,5 +188,4 @@ private object ApkChecksum {
         }
         check(hex(digest.digest()) == expected) { "APK checksum mismatch" }
     }
-
 }
