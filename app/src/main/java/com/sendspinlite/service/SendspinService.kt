@@ -195,10 +195,10 @@ class SendspinService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val CHANNEL_ID = "sendspin_playback"
 
-        const val ACTION_DUCK = "com.sendspinlite.ACTION_DUCK"
-        const val ACTION_UNDUCK = "com.sendspinlite.ACTION_UNDUCK"
-        const val ACTION_SET_APP_VOLUME = "com.sendspinlite.ACTION_SET_APP_VOLUME"
-        const val ACTION_TOGGLE_DUCK = "com.sendspinlite.ACTION_TOGGLE_DUCK"
+        const val ACTION_DUCK = "com.sendspinlite.ows.ACTION_DUCK"
+        const val ACTION_UNDUCK = "com.sendspinlite.ows.ACTION_UNDUCK"
+        const val ACTION_SET_APP_VOLUME = "com.sendspinlite.ows.ACTION_SET_APP_VOLUME"
+        const val ACTION_TOGGLE_DUCK = "com.sendspinlite.ows.ACTION_TOGGLE_DUCK"
 
         const val EXTRA_DUCK_PERCENT = "DUCK_PERCENT"
         const val EXTRA_PERCENT = "PERCENT"
