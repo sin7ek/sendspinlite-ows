@@ -1,4 +1,8 @@
-# Sendspin Android player
+# SendspinLite-OWS
+
+An independent OpenSurround-oriented fork of [SendspinLite](https://github.com/pantherale0/sendspinlite). The Android application ID is `com.sendspinlite.ows`; the Kotlin/JNI namespace remains unchanged for upstream compatibility. Install alongside upstream, but run only one audio client per phone during surround tests. Separate app identity/signature can yield a different Sendspin client ID; reassign nodes after installation.
+
+First development version: `1.7-ows.1`.
 
 An Android client for [Sendspin](https://github.com/sendspin). It connects to a Sendspin-compatible server over WebSocket and plays timestamped PCM audio in sync with other devices.
 
@@ -69,38 +73,38 @@ Ducking uses `AudioTrack.setVolume`, combined with mute and the startup volume r
 
 Start the playback service before sending an intent. The service registers the receiver for its lifetime.
 
-Target `com.sendspinlite` with `setPackage`, Tasker's **Package** field, or the ADB `-p` option.
+Target `com.sendspinlite.ows` with `setPackage`, Tasker's **Package** field, or the ADB `-p` option.
 
 ### Supported actions
 
 | Action | Purpose | Extras |
 |---|---|---|
-| `com.sendspinlite.ACTION_DUCK` | Lower playback volume | `DUCK_PERCENT`: Int, 0-100, default 20; `RAMP_MS`: Long, default 200; optional `DURATION_MS`: Long, restore timeout |
-| `com.sendspinlite.ACTION_UNDUCK` | Restore playback volume | `RAMP_MS`: Long, default 400 |
-| `com.sendspinlite.ACTION_SET_APP_VOLUME` | Set base app volume | `VOLUME` or `PERCENT`: Int, 0-100 |
-| `com.sendspinlite.ACTION_TOGGLE_DUCK` | Toggle ducking | `DUCK_PERCENT`: Int, 0-100, default 20; `RAMP_MS`: Long, default 200 |
+| `com.sendspinlite.ows.ACTION_DUCK` | Lower playback volume | `DUCK_PERCENT`: Int, 0-100, default 20; `RAMP_MS`: Long, default 200; optional `DURATION_MS`: Long, restore timeout |
+| `com.sendspinlite.ows.ACTION_UNDUCK` | Restore playback volume | `RAMP_MS`: Long, default 400 |
+| `com.sendspinlite.ows.ACTION_SET_APP_VOLUME` | Set base app volume | `VOLUME` or `PERCENT`: Int, 0-100 |
+| `com.sendspinlite.ows.ACTION_TOGGLE_DUCK` | Toggle ducking | `DUCK_PERCENT`: Int, 0-100, default 20; `RAMP_MS`: Long, default 200 |
 
 ### ADB examples
 
 ```bash
 # Duck audio to 20% over 200 ms
-adb shell am broadcast -p com.sendspinlite -a com.sendspinlite.ACTION_DUCK --ei DUCK_PERCENT 20 --el RAMP_MS 200
+adb shell am broadcast -p com.sendspinlite.ows -a com.sendspinlite.ows.ACTION_DUCK --ei DUCK_PERCENT 20 --el RAMP_MS 200
 
 # Restore the duck multiplier to 100% over 400 ms
-adb shell am broadcast -p com.sendspinlite -a com.sendspinlite.ACTION_UNDUCK --el RAMP_MS 400
+adb shell am broadcast -p com.sendspinlite.ows -a com.sendspinlite.ows.ACTION_UNDUCK --el RAMP_MS 400
 
 # Duck audio for 3 seconds
-adb shell am broadcast -p com.sendspinlite -a com.sendspinlite.ACTION_DUCK --ei DUCK_PERCENT 15 --el DURATION_MS 3000
+adb shell am broadcast -p com.sendspinlite.ows -a com.sendspinlite.ows.ACTION_DUCK --ei DUCK_PERCENT 15 --el DURATION_MS 3000
 
 # Set app software volume to 80%
-adb shell am broadcast -p com.sendspinlite -a com.sendspinlite.ACTION_SET_APP_VOLUME --ei VOLUME 80
+adb shell am broadcast -p com.sendspinlite.ows -a com.sendspinlite.ows.ACTION_SET_APP_VOLUME --ei VOLUME 80
 ```
 
 ### Send an intent from Kotlin
 
 ```kotlin
-val intent = Intent("com.sendspinlite.ACTION_DUCK").apply {
-    setPackage("com.sendspinlite")
+val intent = Intent("com.sendspinlite.ows.ACTION_DUCK").apply {
+    setPackage("com.sendspinlite.ows")
     putExtra("DUCK_PERCENT", 20)
     putExtra("RAMP_MS", 200L)
 }
