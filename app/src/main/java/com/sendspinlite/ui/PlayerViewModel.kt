@@ -48,6 +48,23 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private val deviceId: String = getOrCreateDeviceId()
+    private val defaultName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+    private val _savedServers =
+        MutableStateFlow(
+            sharedPrefs.getStringSet("saved_servers", emptySet()).orEmpty().toList().sorted(),
+        )
+    val savedServers: StateFlow<List<String>> = _savedServers
+    private val _selectedUrl = MutableStateFlow(sharedPrefs.getString(KEY_WS_URL, "").orEmpty())
+    val selectedUrl: StateFlow<String> = _selectedUrl
+    private val _playerName =
+        MutableStateFlow(
+            sharedPrefs.getString("client_name", defaultName).orEmpty().ifBlank { defaultName },
+        )
+    val playerName: StateFlow<String> = _playerName
+    private val _connectionEnabled = MutableStateFlow(sharedPrefs.getBoolean("connection_enabled", true))
+    val connectionEnabled: StateFlow<Boolean> = _connectionEnabled
+    private var serviceRequested = false
+    private var mirrorJob: kotlinx.coroutines.Job? = null
 
     data class UiState(
         val wsUrl: String = "",
@@ -181,32 +198,35 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val localBinder = binder as? SendspinService.LocalBinder
                 service = localBinder?.getService()
                 serviceBound = true
+                mirrorJob?.cancel()
                 localBinder?.setUiMirrorEnabled(true)
 
                 service?.let { svc ->
-                    viewModelScope.launch {
-                        svc.uiState.collect { serviceState ->
-                            // The service handles volume and mute even when the UI is closed.
-                            // Mirror its state here.
+                    mirrorJob =
+                        viewModelScope.launch {
+                            svc.uiState.collect { serviceState ->
+                                // The service handles volume and mute even when the UI is closed.
+                                // Mirror its state here.
 
-                            // Preserve local UI volume unless the service reports a server change
-                            // or the UI still has its default volume.
-                            if (serviceState.playerVolumeFromServer || _ui.value.playerVolume == 100) {
-                                _ui.value = serviceState
-                            } else {
-                                // Keep local volume, update everything else
-                                _ui.value =
-                                    serviceState.copy(
-                                        playerVolume = _ui.value.playerVolume,
-                                        playerVolumeFromServer = false,
-                                    )
+                                // Preserve local UI volume unless the service reports a server change
+                                // or the UI still has its default volume.
+                                if (serviceState.playerVolumeFromServer || _ui.value.playerVolume == 100) {
+                                    _ui.value = serviceState
+                                } else {
+                                    // Keep local volume, update everything else
+                                    _ui.value =
+                                        serviceState.copy(
+                                            playerVolume = _ui.value.playerVolume,
+                                            playerVolumeFromServer = false,
+                                        )
+                                }
                             }
                         }
-                    }
                 }
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
+                mirrorJob?.cancel()
                 service = null
                 serviceBound = false
             }
@@ -221,14 +241,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             _ui.value.copy(
                 wsUrl = savedWsUrl ?: "",
                 clientId = deviceId,
-                clientName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+                clientName = _playerName.value,
                 staticDelayMs = savedStaticDelayMs,
             )
 
         updateAndroidVolumeState()
 
         // If we have a saved server URL, connect to it immediately
-        if (!savedWsUrl.isNullOrBlank()) {
+        if (_connectionEnabled.value && !savedWsUrl.isNullOrBlank()) {
             connect(savedWsUrl)
         }
 
@@ -242,65 +262,91 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             _ui.value = _ui.value.copy(discoveryTimeoutExpired = true)
         }
 
-        // Monitor discovered servers and auto-connect to the first one
-        viewModelScope.launch {
-            serviceDiscovery.discoveredServers.collect { servers ->
-                val currentState = _ui.value
-                // Auto-connect to the first discovered server if not already connected
-                if (!currentState.connected && servers.isNotEmpty()) {
-                    val firstServer = servers.first()
-
-                    // Connect to first discovered server
-                    connect(firstServer.url)
-                }
-            }
-        }
+        // Discovery is informational; never override the selected server.
     }
 
     override fun onCleared() {
         super.onCleared()
         serviceDiscovery.stopDiscovery()
         service?.setUiDiagnosticsMirrorEnabled(false)
-        if (serviceBound) {
+        mirrorJob?.cancel()
+        if (serviceRequested) {
             getApplication<Application>().unbindService(serviceConnection)
+            serviceRequested = false
             serviceBound = false
             service = null
         }
     }
 
     fun connect(wsUrl: String) {
-        // Save settings to SharedPreferences
-        sharedPrefs.edit().apply {
-            putString(KEY_WS_URL, wsUrl)
-            apply()
-        }
+        val url = normalizeServerUrl(wsUrl) ?: return
+        _selectedUrl.value = url
+        _connectionEnabled.value = true
+        _savedServers.value = (_savedServers.value + url).distinct().sorted()
+        sharedPrefs.edit()
+            .putString(KEY_WS_URL, url)
+            .putBoolean("connection_enabled", true)
+            .putStringSet("saved_servers", _savedServers.value.toSet())
+            .apply()
 
-        // Bind to service before starting it
-        if (!serviceBound) {
+        if (!serviceRequested) {
             val intent = Intent(getApplication(), SendspinService::class.java)
-            getApplication<Application>().bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+            serviceRequested =
+                getApplication<Application>().bindService(
+                    intent,
+                    serviceConnection,
+                    Context.BIND_AUTO_CREATE,
+                )
         }
+        SendspinService.startService(getApplication(), url, deviceId, _playerName.value)
+    }
 
-        SendspinService.startService(getApplication(), wsUrl, deviceId, "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+    fun reconnect() {
+        connect(_selectedUrl.value)
+    }
+
+    fun setPlayerName(name: String) {
+        val value = name.trim().ifBlank { defaultName }
+        if (value == _playerName.value) return
+        _playerName.value = value
+        sharedPrefs.edit().putString("client_name", value).apply()
+        if (_connectionEnabled.value && _selectedUrl.value.isNotBlank()) reconnect()
+    }
+
+    fun forgetServer(url: String) {
+        if (url == _selectedUrl.value) return
+        _savedServers.value = _savedServers.value.filterNot { it == url }
+        sharedPrefs.edit().putStringSet("saved_servers", _savedServers.value.toSet()).apply()
     }
 
     fun selectDiscoveredServer(server: DiscoveredServer) {
-        _ui.value = _ui.value.copy(wsUrl = server.url)
+        connect(server.url)
     }
 
     fun disconnect() {
-        SendspinService.stopService(getApplication())
-
+        _connectionEnabled.value = false
+        sharedPrefs.edit().putBoolean("connection_enabled", false).apply()
+        mirrorJob?.cancel()
         service?.setUiDiagnosticsMirrorEnabled(false)
-
-        // Unbind from service when disconnecting
-        if (serviceBound) {
+        if (serviceRequested) {
             getApplication<Application>().unbindService(serviceConnection)
-            serviceBound = false
-            service = null
+            serviceRequested = false
         }
-
-        _ui.value = _ui.value.copy(connected = false, status = "disconnected")
+        serviceBound = false
+        service = null
+        SendspinService.stopService(getApplication())
+        _ui.value =
+            UiState(
+                wsUrl = _selectedUrl.value,
+                clientId = deviceId,
+                clientName = _playerName.value,
+                status = "disconnected",
+                playerVolume = getSystemMediaVolume(),
+                staticDelayMs = sharedPrefs.getLong(KEY_STATIC_DELAY_MS, DEFAULT_STATIC_DELAY_MS),
+                isLowMemoryDevice = checkIsLowMemoryDevice(),
+                isTV = checkIsTV(),
+                discoveryTimeoutExpired = true,
+            )
     }
 
     fun setStaticDelayMs(ms: Long) {
@@ -317,4 +363,37 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val volumePercent = (currentVolume * 100 / maxVolume).coerceIn(0, 100)
         _ui.value = _ui.value.copy(playerVolume = volumePercent)
     }
+}
+
+private const val DEFAULT_SENDSPIN_PORT = 8927
+private const val MAX_TCP_PORT = 65535
+
+/** Accept a complete WebSocket URL or a host[:port], with the standard Sendspin path. */
+internal fun normalizeServerUrl(raw: String): String? {
+    val input = raw.trim()
+    if (input.isEmpty() || input.any { it.isWhitespace() }) return null
+    return try {
+        val explicitScheme = input.contains("://")
+        val uri = java.net.URI(if (explicitScheme) input else "ws://$input")
+        if (isValidServerUri(uri)) {
+            val port = if (uri.port == -1 && !explicitScheme) DEFAULT_SENDSPIN_PORT else uri.port
+            val path = uri.path.orEmpty().ifBlank { "/sendspin" }
+            java.net.URI(uri.scheme, null, uri.host, port, path, uri.query, null).toASCIIString()
+        } else {
+            null
+        }
+    } catch (invalidUri: java.net.URISyntaxException) {
+        // Invalid user input is expected; avoid logging the potentially sensitive URL.
+        @Suppress("UNUSED_VARIABLE")
+        val reason = invalidUri.reason
+        null
+    }
+}
+
+private fun isValidServerUri(uri: java.net.URI): Boolean {
+    val validHost = uri.scheme in listOf("ws", "wss") && !uri.host.isNullOrBlank()
+    val validPort = uri.port == -1 || uri.port in 1..MAX_TCP_PORT
+    val validAuthority = uri.rawAuthority?.endsWith(":") == false
+    val noCredentialsOrFragment = uri.userInfo == null && uri.fragment == null
+    return validHost && validPort && validAuthority && noCredentialsOrFragment
 }

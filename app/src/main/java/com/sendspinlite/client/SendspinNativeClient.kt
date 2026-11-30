@@ -38,6 +38,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * sendspin-cpp handles the protocol, clock synchronization, and scheduling.
  * [SendspinNativeCallbacks] receives PCM and protocol events from native threads.
  */
+private const val MAX_STATIC_DELAY_MS = 5000
+
 class SendspinNativeClient(
     private val wsUrl: String,
     private val clientId: String,
@@ -144,7 +146,7 @@ class SendspinNativeClient(
                 softwareVersion = SOFTWARE_VERSION,
                 fixedDelayUs = BASELINE_FIXED_DELAY_US,
                 audioBufferCapacity = AppMemoryPolicy.nativeRingBufferBytes(leanDevice),
-                initialStaticDelayMs = pendingStaticDelayMs.toInt().coerceIn(0, 5000),
+                initialStaticDelayMs = pendingStaticDelayMs.toInt().coerceIn(0, MAX_STATIC_DELAY_MS),
             )
         if (handle == 0L) {
             Log.e(tag, "nativeCreate failed")
@@ -154,7 +156,10 @@ class SendspinNativeClient(
         SendspinNative.nativeUpdateVolume(handle, pendingVolume)
         SendspinNative.nativeUpdateMuted(handle, pendingMuted)
         if (pendingStaticDelayMs > 0L) {
-            SendspinNative.nativeUpdateStaticDelay(handle, pendingStaticDelayMs.toInt().coerceIn(0, 5000))
+            SendspinNative.nativeUpdateStaticDelay(
+                handle,
+                pendingStaticDelayMs.toInt().coerceIn(0, MAX_STATIC_DELAY_MS),
+            )
         }
         Log.i(
             tag,

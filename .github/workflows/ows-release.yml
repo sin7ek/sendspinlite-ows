@@ -1,0 +1,65 @@
+name: OWS signed release
+on:
+  push:
+    tags: ['v*-ows.*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    environment: ows-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Run release quality gates
+        run: bash gradlew :app:testDebugUnitTest :app:lintDebug :app:detekt :app:ktlintCheck
+      - name: Build signed APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.OWS_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.OWS_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.OWS_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.OWS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+          export KEYSTORE_FILE="$RUNNER_TEMP/ows-release.jks"
+          trap 'rm -f "$KEYSTORE_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
+          bash gradlew :app:assembleRelease
+      - name: Verify and prepare update metadata
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/SendspinLite-OWS.apk
+          TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$TOOLS/apksigner" verify --verbose --print-certs dist/SendspinLite-OWS.apk
+          "$TOOLS/aapt" dump badging dist/SendspinLite-OWS.apk > "$RUNNER_TEMP/badging.txt"
+          python3 -c 'import hashlib,json,os,pathlib,re; p=pathlib.Path("dist/SendspinLite-OWS.apk"); b=pathlib.Path(os.environ["RUNNER_TEMP"],"badging.txt").read_text(); m=re.search(r"package: name=\x27([^\x27]+)\x27 versionCode=\x27([0-9]+)\x27 versionName=\x27([^\x27]+)\x27",b); assert m and m[1]=="com.sendspinlite.ows" and (os.environ["GITHUB_REF_TYPE"]!="tag" or "v"+m[3]==os.environ["GITHUB_REF_NAME"]); pathlib.Path("dist/update.json").write_text(json.dumps(dict(package=m[1],versionCode=int(m[2]),version=m[3],sha256=hashlib.sha256(p.read_bytes()).hexdigest()),indent=2))'
+      - name: Upload signed APK for manual verification
+        uses: actions/upload-artifact@v4
+        with:
+          name: SendspinLite-OWS-signed
+          path: dist/
+          if-no-files-found: error
+      - name: Publish beta release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/SendspinLite-OWS.apk dist/update.json --verify-tag --prerelease --generate-notes

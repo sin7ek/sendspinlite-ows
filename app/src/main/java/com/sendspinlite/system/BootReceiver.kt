@@ -18,13 +18,16 @@ class BootReceiver : BroadcastReceiver() {
             val prefs = context.getSharedPreferences("SendspinPlayerPrefs", Context.MODE_PRIVATE)
 
             // Auto-start on boot if we have a saved server (no opt-in required)
+            if (!prefs.getBoolean("connection_enabled", true)) return
             val savedWsUrl = prefs.getString("ws_url", null)
             if (savedWsUrl.isNullOrBlank()) {
                 // No saved server, don't auto-start
                 return
             }
 
-            val clientName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+            val clientName =
+                prefs.getString("client_name", null)?.takeIf { it.isNotBlank() }
+                    ?: "${Build.MANUFACTURER} ${Build.MODEL}"
 
             // Get or retrieve hardware device ID
             var deviceId = prefs.getString("device_id", null)
