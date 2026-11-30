@@ -466,7 +466,7 @@ class SendspinService : Service() {
         if (wsUrl != null && clientId != null && clientName != null) {
             // Prevent duplicate connections within 1 second
             val currentTime = System.currentTimeMillis()
-            if (lastConnectUrl == wsUrl && (currentTime - lastConnectTime) < 1000) {
+            if (lastConnectUrl == wsUrl && _uiState.value.clientName == clientName && (currentTime - lastConnectTime) < 1000) {
                 Log.d(tag, "Ignoring duplicate connection request to $wsUrl")
                 return START_STICKY // Still return STICKY in case service is killed
             }
@@ -1483,9 +1483,10 @@ class SendspinService : Service() {
         }
 
         val prefs = getSharedPreferences("SendspinPlayerPrefs", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("connection_enabled", true)) return
         val wsUrl = prefs.getString("ws_url", null)?.takeIf { it.isNotBlank() } ?: return
         val clientId = prefs.getString("device_id", null)?.takeIf { it.isNotBlank() } ?: return
-        val clientName = "${Build.MANUFACTURER} ${Build.MODEL}"
+        val clientName = prefs.getString("client_name", null)?.takeIf { it.isNotBlank() } ?: "${Build.MANUFACTURER} ${Build.MODEL}"
 
         Log.i(tag, "Sticky service restart — reconnecting from saved credentials")
         scope.launch {
