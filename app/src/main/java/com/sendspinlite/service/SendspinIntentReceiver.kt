@@ -38,8 +38,10 @@ class SendspinIntentReceiver : BroadcastReceiver() {
 
         try {
             ContextCompat.startForegroundService(context, serviceIntent)
-        } catch (e: RuntimeException) {
+        } catch (e: IllegalStateException) {
             Log.e(tag, "Failed to forward intent action $action to SendspinService", e)
+        } catch (e: SecurityException) {
+            Log.e(tag, "Permission denied forwarding action $action", e)
         }
     }
 }
