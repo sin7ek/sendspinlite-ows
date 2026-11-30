@@ -9,6 +9,8 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.sendspinlite.BuildConfig
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -18,14 +20,18 @@ internal object OwsUpdater {
     private const val API = "https://api.github.com/repos/sin7ek/sendspinlite-ows/releases"
     private const val APK = "SendspinLite-OWS.apk"
     private const val LIMIT = 150L * 1024 * 1024
+    private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val READ_TIMEOUT_MS = 30_000
+    private const val COPY_BUFFER_BYTES = 65_536
+    private const val BYTE_MASK = 0xff
 
     data class Release(val tag: String, val notes: String, val code: Int, val sha: String, val url: String)
 
     private fun connection(url: String): HttpURLConnection {
         require(URL(url).protocol == "https")
         return (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15000
-            readTimeout = 30000
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
             setRequestProperty("User-Agent", "SendspinLite-OWS")
         }
     }
@@ -33,7 +39,7 @@ internal object OwsUpdater {
     private fun readText(url: String): String {
         val conn = connection(url)
         try {
-            check(conn.responseCode == 200) { "GitHub HTTP ${conn.responseCode}" }
+            check(conn.responseCode == HttpURLConnection.HTTP_OK) { "GitHub HTTP ${conn.responseCode}" }
             return conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
             conn.disconnect()
@@ -42,59 +48,83 @@ internal object OwsUpdater {
 
     fun check(beta: Boolean): Release? {
         val releases = org.json.JSONArray(readText("$API?per_page=20"))
-        val candidates = mutableListOf<Release>()
-        for (i in 0 until releases.length()) {
-            val item = releases.getJSONObject(i)
-            if (item.optBoolean("draft") || (!beta && item.optBoolean("prerelease"))) continue
-            val tag = item.getString("tag_name")
-            if (!tag.matches(Regex("v[0-9]+[.][0-9]+-ows[.][0-9]+"))) continue
-            val base = "https://github.com/sin7ek/sendspinlite-ows/releases/download/$tag"
-            val assets = item.getJSONArray("assets")
-            val names = (0 until assets.length()).map { assets.getJSONObject(it).getString("name") }
-            if (APK !in names || "update.json" !in names) continue
-            val manifest = JSONObject(readText("$base/update.json"))
-            require(manifest.getString("package") == BuildConfig.APPLICATION_ID)
-            require(manifest.getString("version") == tag.removePrefix("v"))
-            val code = manifest.getInt("versionCode")
-            val sha = manifest.getString("sha256").lowercase()
-            require(sha.matches(Regex("[0-9a-f]{64}")))
-            if (code > BuildConfig.VERSION_CODE) {
-                candidates.add(Release(tag, item.optString("body"), code, sha, "$base/$APK"))
-            }
-        }
-        return candidates.maxByOrNull { it.code }
+        return (0 until releases.length())
+            .map { releases.getJSONObject(it) }
+            .filter { isEligible(it, beta) }
+            .map { readRelease(it) }
+            .filter { it.code > BuildConfig.VERSION_CODE }
+            .maxByOrNull { it.code }
+    }
+
+    private fun isEligible(item: JSONObject, beta: Boolean): Boolean {
+        val tag = item.getString("tag_name")
+        val assets = item.getJSONArray("assets")
+        val names = (0 until assets.length()).map { assets.getJSONObject(it).getString("name") }
+        val channelAllowed = !item.optBoolean("draft") && (beta || !item.optBoolean("prerelease"))
+        val tagAllowed = tag.matches(Regex("v[0-9]+[.][0-9]+-ows[.][0-9]+"))
+        val hasAssets = APK in names && "update.json" in names
+        return channelAllowed && tagAllowed && hasAssets
+    }
+
+    private fun readRelease(item: JSONObject): Release {
+        val tag = item.getString("tag_name")
+        val base = "https://github.com/sin7ek/sendspinlite-ows/releases/download/$tag"
+        val manifest = JSONObject(readText("$base/update.json"))
+        require(manifest.getString("package") == BuildConfig.APPLICATION_ID)
+        require(manifest.getString("version") == tag.removePrefix("v"))
+        val code = manifest.getInt("versionCode")
+        val sha = manifest.getString("sha256").lowercase()
+        require(sha.matches(Regex("[0-9a-f]{64}")))
+        return Release(tag, item.optString("body"), code, sha, "$base/$APK")
     }
 
     fun download(context: Context, release: Release): File {
         val dir = File(context.filesDir, "updates").apply { mkdirs() }
-        val tmp = File(dir, "pending.apk")
+        val tmp = File.createTempFile("ows-", ".apk", dir)
         val conn = connection(release.url)
+        var verified = false
         try {
-            check(conn.responseCode == 200) { "Download HTTP ${conn.responseCode}" }
+            check(conn.responseCode == HttpURLConnection.HTTP_OK) { "Download HTTP ${conn.responseCode}" }
             val digest = MessageDigest.getInstance("SHA-256")
-            var total = 0L
             conn.inputStream.use { input ->
-                tmp.outputStream().use { output ->
-                    val buffer = ByteArray(65536)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        check(total <= LIMIT) { "APK exceeds size limit" }
-                        digest.update(buffer, 0, count)
-                        output.write(buffer, 0, count)
-                    }
-                }
+                tmp.outputStream().use { output -> copyAndDigest(input, output, digest) }
             }
-            check(digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) } == release.sha) { "APK checksum mismatch" }
+            check(hex(digest.digest()) == release.sha) { "APK checksum mismatch" }
             verify(context, tmp, release.code)
+            verified = true
             return tmp
-        } catch (e: Exception) {
-            tmp.delete()
-            throw e
         } finally {
             conn.disconnect()
+            if (!verified) tmp.delete()
         }
+    }
+
+    private fun copyAndDigest(input: InputStream, output: OutputStream, digest: MessageDigest) {
+        var total = 0L
+        val buffer = ByteArray(COPY_BUFFER_BYTES)
+        var count = input.read(buffer)
+        while (count >= 0) {
+            total += count
+            check(total <= LIMIT) { "APK exceeds size limit" }
+            digest.update(buffer, 0, count)
+            output.write(buffer, 0, count)
+            count = input.read(buffer)
+        }
+    }
+
+    private fun hex(bytes: ByteArray): String = bytes.joinToString("") {
+        "%02x".format(it.toInt() and BYTE_MASK)
+    }
+
+    private fun verifyChecksum(file: File, expected: String) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            copyAndDigest(input, object : OutputStream() {
+                override fun write(b: Int) = Unit
+                override fun write(b: ByteArray, off: Int, len: Int) = Unit
+            }, digest)
+        }
+        check(hex(digest.digest()) == expected) { "APK checksum mismatch" }
     }
 
     @Suppress("DEPRECATION")
@@ -104,16 +134,21 @@ internal object OwsUpdater {
         val archive = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: error("Invalid APK")
         val installed = pm.getPackageInfo(context.packageName, flags)
         check(archive.packageName == context.packageName) { "Wrong package" }
-        check(archive.versionCode == expectedCode && archive.versionCode > installed.versionCode) { "Invalid version or downgrade" }
+        check(archive.versionCode == expectedCode && archive.versionCode > installed.versionCode) {
+            "Invalid version or downgrade"
+        }
         val actual = archive.signatures.orEmpty().map { it.toCharsString() }.toSet()
         val trusted = installed.signatures.orEmpty().map { it.toCharsString() }.toSet()
         check(trusted.isNotEmpty() && actual == trusted) { "APK signing certificate differs from installed app" }
     }
 
     fun install(context: Context, file: File, release: Release): Boolean {
+        verifyChecksum(file, release.sha)
         verify(context, file, release.code)
-        if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
-            context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")),
+            )
             return false
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
