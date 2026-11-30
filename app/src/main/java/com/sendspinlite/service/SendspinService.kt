@@ -1496,8 +1496,9 @@ class SendspinService : Service() {
         if (!prefs.getBoolean("connection_enabled", true)) return
         val wsUrl = prefs.getString("ws_url", null)?.takeIf { it.isNotBlank() } ?: return
         val clientId = prefs.getString("device_id", null)?.takeIf { it.isNotBlank() } ?: return
-        val clientName = prefs.getString("client_name", null)?.takeIf { it.isNotBlank() }
-            ?: "${Build.MANUFACTURER} ${Build.MODEL}"
+        val clientName =
+            prefs.getString("client_name", null)?.takeIf { it.isNotBlank() }
+                ?: "${Build.MANUFACTURER} ${Build.MODEL}"
 
         Log.i(tag, "Sticky service restart — reconnecting from saved credentials")
         scope.launch {
