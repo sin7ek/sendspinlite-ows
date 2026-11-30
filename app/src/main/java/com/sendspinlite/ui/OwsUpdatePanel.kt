@@ -88,7 +88,7 @@ internal fun owsUpdatePanel(connected: Boolean) {
     }
     release?.let { available ->
         updateActions(
-            available, file, busy, connected,
+            available, file, !busy && !connected,
             onDownload = {
                 busy = true
                 scope.launch {
@@ -125,20 +125,19 @@ internal fun owsUpdatePanel(connected: Boolean) {
 private fun updateActions(
     available: OwsUpdater.Release,
     file: File?,
-    busy: Boolean,
-    connected: Boolean,
+    canUpdate: Boolean,
     onDownload: () -> Unit,
     onInstall: (File) -> Unit,
 ) {
     Text("Available: ${available.tag}")
     Text(available.notes.take(MAX_RELEASE_NOTES))
-    Button(enabled = !busy && !connected && file == null, onClick = onDownload) {
+    Button(enabled = canUpdate && file == null, onClick = onDownload) {
         Text("Download update")
     }
     file?.let { verified ->
-        Button(enabled = !busy && !connected, onClick = { onInstall(verified) }) {
+        Button(enabled = canUpdate, onClick = { onInstall(verified) }) {
             Text("Install verified update")
         }
     }
-    if (connected) Text("Disconnect audio before downloading or installing.")
+    if (!canUpdate) Text("Wait for the current operation or disconnect audio before updating.")
 }
