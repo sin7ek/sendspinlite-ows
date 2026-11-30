@@ -369,7 +369,9 @@ internal fun normalizeServerUrl(raw: String): String? {
             null
         }
     } catch (invalidUri: java.net.URISyntaxException) {
-        android.util.Log.d("ServerUrl", "Invalid server URL syntax")
+        // Invalid user input is expected; avoid logging the potentially sensitive URL.
+        @Suppress("UNUSED_VARIABLE")
+        val reason = invalidUri.reason
         null
     }
 }
