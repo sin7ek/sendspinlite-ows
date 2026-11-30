@@ -114,10 +114,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        // Only disconnect if the activity is finishing (not just rotating or backgrounding)
-        if (isFinishing) {
-            vm.disconnect()
-        }
+        // Playback service survives closing the activity.
     }
 
     override fun onKeyDown(
@@ -327,8 +324,13 @@ private fun PlayerScreen(vm: PlayerViewModel) {
         }
     }
 
-    var ipAddress by remember { mutableStateOf("") }
-    var port by remember { mutableStateOf("8927") }
+    val selectedUrl by vm.selectedUrl.collectAsState()
+    val savedServers by vm.savedServers.collectAsState()
+    val playerName by vm.playerName.collectAsState()
+    val connectionEnabled by vm.connectionEnabled.collectAsState()
+    var serverInput by remember { mutableStateOf("") }
+    var nameInput by remember { mutableStateOf("") }
+    var showNameDialog by remember { mutableStateOf(false) }
     var showManualEntryDialog by remember { mutableStateOf(false) }
     var staticDelayInput by remember { mutableStateOf(ui.staticDelayMs.toString()) }
 
@@ -367,104 +369,71 @@ private fun PlayerScreen(vm: PlayerViewModel) {
             }
         }
 
-        // Show discovery status or manual entry prompt
-        if (!ui.connected) {
-            if (discoveredServers.isNotEmpty()) {
-                Text(
-                    "Available Servers Found:",
-                    style = MaterialTheme.typography.body2,
-                    color = MaterialTheme.colors.primary,
-                )
-                Text(
-                    "Connecting to: ${discoveredServers.first().name}",
-                    style = MaterialTheme.typography.caption,
-                )
-            } else if (!ui.discoveryTimeoutExpired) {
-                Text(
-                    "Searching for Sendspin servers...",
-                    style = MaterialTheme.typography.body2,
-                    color = MaterialTheme.colors.primary,
-                )
-            } else {
-                // Timeout expired, show prompt dialog
-                Button(
-                    onClick = { showManualEntryDialog = true },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Cannot find server, enter IP address?")
+        Text("Server management", style = MaterialTheme.typography.h6)
+        Text(selectedUrl.ifBlank { "No server selected" }, style = MaterialTheme.typography.body2)
+        Text(if (connectionEnabled) ui.status else "Disconnected", style = MaterialTheme.typography.caption)
+        Button(onClick = {
+            serverInput = selectedUrl
+            showManualEntryDialog = true
+        }, modifier = Modifier.fillMaxWidth()) { Text("Change server") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { vm.disconnect() }, enabled = connectionEnabled) { Text("Disconnect") }
+            OutlinedButton(onClick = { vm.reconnect() }, enabled = selectedUrl.isNotBlank()) { Text("Reconnect") }
+        }
+        Text("Saved servers", style = MaterialTheme.typography.subtitle2)
+        savedServers.forEach { url ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { vm.connect(url) }, modifier = Modifier.weight(1f)) {
+                    Text(url)
                 }
+                if (url != selectedUrl) TextButton(onClick = { vm.forgetServer(url) }) { Text("Forget") }
             }
         }
-
-        if (ipAddress.isNotBlank() && port.isNotBlank()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        vm.connect(
-                            "ws://$ipAddress:$port/sendspin",
-                        )
-                    },
-                    enabled = !ui.connected,
-                ) { Text("Connect") }
-                OutlinedButton(
-                    onClick = { vm.disconnect() },
-                    enabled = ui.connected,
-                ) { Text("Disconnect") }
+        Text("Discovered servers", style = MaterialTheme.typography.subtitle2)
+        if (discoveredServers.isEmpty()) Text("No servers discovered yet")
+        discoveredServers.forEach { server ->
+            TextButton(onClick = { vm.selectDiscoveredServer(server) }) {
+                Text("${server.name} — ${server.url}")
             }
         }
+        OutlinedButton(onClick = {
+            nameInput = playerName
+            showNameDialog = true
+        }) { Text("Player name: $playerName") }
 
-        Divider()
-
-        // Manual entry dialog
         if (showManualEntryDialog) {
             AlertDialog(
                 onDismissRequest = { showManualEntryDialog = false },
-                title = { Text("Enter Server Details") },
+                title = { Text("Change server") },
                 text = {
-                    Column(
+                    OutlinedTextField(
+                        value = serverInput,
+                        onValueChange = { serverInput = it },
+                        label = { Text("WebSocket URL or host:port") },
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = ipAddress,
-                            onValueChange = { ipAddress = it },
-                            label = { Text("IP Address") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        OutlinedTextField(
-                            value = port,
-                            onValueChange = { port = it },
-                            label = { Text("Port") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                        isError = serverInput.isNotBlank() && normalizeServerUrl(serverInput) == null,
+                    )
                 },
                 confirmButton = {
-                    Button(
-                        onClick = {
-                            if (ipAddress.isNotBlank() && port.isNotBlank()) {
-                                val url = "ws://$ipAddress:$port/sendspin"
-                                vm.connect(url)
-                                showManualEntryDialog = false
-                            }
-                        },
-                        enabled = ipAddress.isNotBlank() && port.isNotBlank(),
-                    ) {
-                        Text("Connect")
-                    }
+                    Button(onClick = {
+                        vm.connect(serverInput)
+                        showManualEntryDialog = false
+                    }, enabled = normalizeServerUrl(serverInput) != null) { Text("Connect") }
                 },
-                dismissButton = {
-                    TextButton(
-                        onClick = { showManualEntryDialog = false },
-                    ) {
-                        Text("Cancel")
-                    }
-                },
+                dismissButton = { TextButton(onClick = { showManualEntryDialog = false }) { Text("Cancel") } },
             )
         }
+        if (showNameDialog) {
+            AlertDialog(
+                onDismissRequest = { showNameDialog = false },
+                title = { Text("Player name") },
+                text = { OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, singleLine = true) },
+                confirmButton = { Button(onClick = { vm.setPlayerName(nameInput); showNameDialog = false }) { Text("Save") } },
+                dismissButton = { TextButton(onClick = { showNameDialog = false }) { Text("Cancel") } },
+            )
+        }
+        Divider()
 
         // Export logs dialog
         if (showExportDialog) {
