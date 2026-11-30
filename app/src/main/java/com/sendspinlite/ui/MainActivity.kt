@@ -353,7 +353,7 @@ private fun PlayerScreen(vm: PlayerViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Sendspin Lite Player",
+                "SendspinLite-OWS Player",
                 style = MaterialTheme.typography.h5,
                 modifier =
                     Modifier
@@ -603,11 +603,11 @@ private fun PlayerScreen(vm: PlayerViewModel) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (crashReportingEnabled) {
                             Text(
-                                "Sendspin Lite crashed during the last session. The crash was automatically reported to help improve the app.",
+                                "SendspinLite-OWS crashed during the last session. The crash was automatically reported to help improve the app.",
                             )
                         } else {
                             Text(
-                                "Sendspin Lite crashed during the last session. Would you like to send an anonymous crash report to help improve the app?",
+                                "SendspinLite-OWS crashed during the last session. Would you like to send an anonymous crash report to help improve the app?",
                             )
                             if (!vm.isCrashReportingAvailable) {
                                 Text(
@@ -936,7 +936,7 @@ private fun PlayerScreen(vm: PlayerViewModel) {
         }
 
         Text(
-            "Sendspin Lite v${BuildConfig.VERSION_NAME}",
+            "SendspinLite-OWS v${BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.caption,
         )
     }
@@ -958,7 +958,7 @@ private fun exportAndShareLogs(
         logsFile.createNewFile()
 
         val stringBuilder = StringBuilder()
-        stringBuilder.append("=== Sendspin Lite Logs ===\n")
+        stringBuilder.append("=== SendspinLite-OWS Logs ===\n")
         stringBuilder.append("Timestamp: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())}\n")
         stringBuilder.append("Android Version: ${Build.VERSION.RELEASE}\n")
         stringBuilder.append("Device: ${Build.MANUFACTURER} ${Build.MODEL}\n")
