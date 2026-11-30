@@ -193,6 +193,12 @@ class SendspinService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 1001
+        private const val DEFAULT_DUCK_PERCENT = 20
+        private const val DEFAULT_DUCK_RAMP_MS = 200L
+        private const val DEFAULT_UNDUCK_RAMP_MS = 400L
+        private const val FULL_VOLUME_PERCENT = 100
+        private const val PERCENT_SCALE = 100.0f
+        private const val DUCK_STEP_MS = 20L
         private const val CHANNEL_ID = "sendspin_playback"
 
         const val ACTION_DUCK = "com.sendspinlite.ows.ACTION_DUCK"
@@ -409,49 +415,7 @@ class SendspinService : Service() {
             return START_STICKY
         }
 
-        val action = intent.action
-        if (action != null) {
-            when (action) {
-                ACTION_DUCK -> {
-                    val percent =
-                        intent.getIntExtra(EXTRA_DUCK_PERCENT, intent.getIntExtra(EXTRA_PERCENT, 20))
-                    val rampMs =
-                        intent.getLongExtra(EXTRA_RAMP_MS, intent.getLongExtra(EXTRA_FADE_MS, 200L))
-                    val durationMs =
-                        if (intent.hasExtra(EXTRA_DURATION_MS)) {
-                            intent.getLongExtra(EXTRA_DURATION_MS, -1L)
-                        } else {
-                            null
-                        }
-                    duckAudio(
-                        duckPercent = percent,
-                        rampMs = rampMs,
-                        durationMs = if (durationMs != null && durationMs > 0) durationMs else null,
-                    )
-                    return START_STICKY
-                }
-                ACTION_UNDUCK -> {
-                    val rampMs =
-                        intent.getLongExtra(EXTRA_RAMP_MS, intent.getLongExtra(EXTRA_FADE_MS, 400L))
-                    unduckAudio(rampMs = rampMs)
-                    return START_STICKY
-                }
-                ACTION_SET_APP_VOLUME -> {
-                    val volume =
-                        intent.getIntExtra(EXTRA_VOLUME, intent.getIntExtra(EXTRA_PERCENT, 100))
-                    setAppVolume(volume)
-                    return START_STICKY
-                }
-                ACTION_TOGGLE_DUCK -> {
-                    val percent =
-                        intent.getIntExtra(EXTRA_DUCK_PERCENT, intent.getIntExtra(EXTRA_PERCENT, 20))
-                    val rampMs =
-                        intent.getLongExtra(EXTRA_RAMP_MS, intent.getLongExtra(EXTRA_FADE_MS, 200L))
-                    toggleDuck(duckPercent = percent, rampMs = rampMs)
-                    return START_STICKY
-                }
-            }
-        }
+        if (handleVolumeAction(intent)) return START_STICKY
 
         val mediaAction = intent.getStringExtra("media_action")
         if (mediaAction != null) {
@@ -466,7 +430,9 @@ class SendspinService : Service() {
         if (wsUrl != null && clientId != null && clientName != null) {
             // Prevent duplicate connections within 1 second
             val currentTime = System.currentTimeMillis()
-            if (lastConnectUrl == wsUrl && _uiState.value.clientName == clientName && (currentTime - lastConnectTime) < 1000) {
+            if (lastConnectUrl == wsUrl && _uiState.value.clientName == clientName &&
+                (currentTime - lastConnectTime) < 1000
+            ) {
                 Log.d(tag, "Ignoring duplicate connection request to $wsUrl")
                 return START_STICKY // Still return STICKY in case service is killed
             }
@@ -485,6 +451,50 @@ class SendspinService : Service() {
 
         // START_STICKY requests a service restart after process termination.
         return START_STICKY
+    }
+
+    private fun handleVolumeAction(intent: Intent): Boolean {
+        when (intent.action) {
+                ACTION_DUCK -> {
+                    val percent =
+                        intent.getIntExtra(EXTRA_DUCK_PERCENT, intent.getIntExtra(EXTRA_PERCENT, DEFAULT_DUCK_PERCENT))
+                    val rampMs =
+                        intent.getLongExtra(EXTRA_RAMP_MS, intent.getLongExtra(EXTRA_FADE_MS, DEFAULT_DUCK_RAMP_MS))
+                    val durationMs =
+                        if (intent.hasExtra(EXTRA_DURATION_MS)) {
+                            intent.getLongExtra(EXTRA_DURATION_MS, -1L)
+                        } else {
+                            null
+                        }
+                    duckAudio(
+                        duckPercent = percent,
+                        rampMs = rampMs,
+                        durationMs = if (durationMs != null && durationMs > 0) durationMs else null,
+                    )
+                    return true
+                }
+                ACTION_UNDUCK -> {
+                    val rampMs =
+                        intent.getLongExtra(EXTRA_RAMP_MS, intent.getLongExtra(EXTRA_FADE_MS, DEFAULT_UNDUCK_RAMP_MS))
+                    unduckAudio(rampMs = rampMs)
+                    return true
+                }
+                ACTION_SET_APP_VOLUME -> {
+                    val volume =
+                        intent.getIntExtra(EXTRA_VOLUME, intent.getIntExtra(EXTRA_PERCENT, FULL_VOLUME_PERCENT))
+                    setAppVolume(volume)
+                    return true
+                }
+                ACTION_TOGGLE_DUCK -> {
+                    val percent =
+                        intent.getIntExtra(EXTRA_DUCK_PERCENT, intent.getIntExtra(EXTRA_PERCENT, DEFAULT_DUCK_PERCENT))
+                    val rampMs =
+                        intent.getLongExtra(EXTRA_RAMP_MS, intent.getLongExtra(EXTRA_FADE_MS, DEFAULT_DUCK_RAMP_MS))
+                    toggleDuck(duckPercent = percent, rampMs = rampMs)
+                    return true
+                }
+        }
+        return false
     }
 
     override fun onBind(intent: Intent?): IBinder? {
@@ -1226,7 +1236,7 @@ class SendspinService : Service() {
         rampMs: Long = 200L,
         durationMs: Long? = null,
     ) {
-        val targetMultiplier = duckPercent.coerceIn(0, 100) / 100.0f
+        val targetMultiplier = duckPercent.coerceIn(0, FULL_VOLUME_PERCENT) / PERCENT_SCALE
         isDucked = true
         autoUnduckJob?.cancel()
 
@@ -1282,7 +1292,7 @@ class SendspinService : Service() {
         duckRampJob =
             scope.launch(Dispatchers.Default) {
                 val startMultiplier = currentDuckMultiplier
-                val stepMs = 20L
+                val stepMs = DUCK_STEP_MS
                 val totalSteps = (durationMs / stepMs).coerceAtLeast(1L)
                 for (step in 1..totalSteps) {
                     val progress = step.toFloat() / totalSteps.toFloat()
@@ -1297,7 +1307,7 @@ class SendspinService : Service() {
     }
 
     private fun applyEffectiveVolume() {
-        client?.setAppVolumeGain(unDuckedBaseVolume / 100.0f)
+        client?.setAppVolumeGain(unDuckedBaseVolume / PERCENT_SCALE)
         client?.setDuckGain(currentDuckMultiplier)
     }
 
@@ -1486,7 +1496,8 @@ class SendspinService : Service() {
         if (!prefs.getBoolean("connection_enabled", true)) return
         val wsUrl = prefs.getString("ws_url", null)?.takeIf { it.isNotBlank() } ?: return
         val clientId = prefs.getString("device_id", null)?.takeIf { it.isNotBlank() } ?: return
-        val clientName = prefs.getString("client_name", null)?.takeIf { it.isNotBlank() } ?: "${Build.MANUFACTURER} ${Build.MODEL}"
+        val clientName = prefs.getString("client_name", null)?.takeIf { it.isNotBlank() }
+            ?: "${Build.MANUFACTURER} ${Build.MODEL}"
 
         Log.i(tag, "Sticky service restart — reconnecting from saved credentials")
         scope.launch {
