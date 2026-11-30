@@ -454,47 +454,47 @@ class SendspinService : Service() {
     }
 
     private fun handleVolumeAction(intent: Intent): Boolean {
-        when (intent.action) {
-                ACTION_DUCK -> {
-                    val percent =
-                        intent.getIntExtra(EXTRA_DUCK_PERCENT, intent.getIntExtra(EXTRA_PERCENT, DEFAULT_DUCK_PERCENT))
-                    val rampMs =
-                        intent.getLongExtra(EXTRA_RAMP_MS, intent.getLongExtra(EXTRA_FADE_MS, DEFAULT_DUCK_RAMP_MS))
-                    val durationMs =
-                        if (intent.hasExtra(EXTRA_DURATION_MS)) {
-                            intent.getLongExtra(EXTRA_DURATION_MS, -1L)
-                        } else {
-                            null
-                        }
-                    duckAudio(
-                        duckPercent = percent,
-                        rampMs = rampMs,
-                        durationMs = if (durationMs != null && durationMs > 0) durationMs else null,
-                    )
-                    return true
-                }
-                ACTION_UNDUCK -> {
-                    val rampMs =
-                        intent.getLongExtra(EXTRA_RAMP_MS, intent.getLongExtra(EXTRA_FADE_MS, DEFAULT_UNDUCK_RAMP_MS))
-                    unduckAudio(rampMs = rampMs)
-                    return true
-                }
-                ACTION_SET_APP_VOLUME -> {
-                    val volume =
-                        intent.getIntExtra(EXTRA_VOLUME, intent.getIntExtra(EXTRA_PERCENT, FULL_VOLUME_PERCENT))
-                    setAppVolume(volume)
-                    return true
-                }
-                ACTION_TOGGLE_DUCK -> {
-                    val percent =
-                        intent.getIntExtra(EXTRA_DUCK_PERCENT, intent.getIntExtra(EXTRA_PERCENT, DEFAULT_DUCK_PERCENT))
-                    val rampMs =
-                        intent.getLongExtra(EXTRA_RAMP_MS, intent.getLongExtra(EXTRA_FADE_MS, DEFAULT_DUCK_RAMP_MS))
-                    toggleDuck(duckPercent = percent, rampMs = rampMs)
-                    return true
-                }
+        return when (intent.action) {
+            ACTION_DUCK -> {
+                val percent =
+                    intent.getIntExtra(EXTRA_DUCK_PERCENT, intent.getIntExtra(EXTRA_PERCENT, DEFAULT_DUCK_PERCENT))
+                val rampMs =
+                    intent.getLongExtra(EXTRA_RAMP_MS, intent.getLongExtra(EXTRA_FADE_MS, DEFAULT_DUCK_RAMP_MS))
+                val durationMs =
+                    if (intent.hasExtra(EXTRA_DURATION_MS)) {
+                        intent.getLongExtra(EXTRA_DURATION_MS, -1L)
+                    } else {
+                        null
+                    }
+                duckAudio(
+                    duckPercent = percent,
+                    rampMs = rampMs,
+                    durationMs = if (durationMs != null && durationMs > 0) durationMs else null,
+                )
+                true
+            }
+            ACTION_UNDUCK -> {
+                val rampMs =
+                    intent.getLongExtra(EXTRA_RAMP_MS, intent.getLongExtra(EXTRA_FADE_MS, DEFAULT_UNDUCK_RAMP_MS))
+                unduckAudio(rampMs = rampMs)
+                true
+            }
+            ACTION_SET_APP_VOLUME -> {
+                val volume =
+                    intent.getIntExtra(EXTRA_VOLUME, intent.getIntExtra(EXTRA_PERCENT, FULL_VOLUME_PERCENT))
+                setAppVolume(volume)
+                true
+            }
+            ACTION_TOGGLE_DUCK -> {
+                val percent =
+                    intent.getIntExtra(EXTRA_DUCK_PERCENT, intent.getIntExtra(EXTRA_PERCENT, DEFAULT_DUCK_PERCENT))
+                val rampMs =
+                    intent.getLongExtra(EXTRA_RAMP_MS, intent.getLongExtra(EXTRA_FADE_MS, DEFAULT_DUCK_RAMP_MS))
+                toggleDuck(duckPercent = percent, rampMs = rampMs)
+                true
+            }
+            else -> false
         }
-        return false
     }
 
     override fun onBind(intent: Intent?): IBinder? {
