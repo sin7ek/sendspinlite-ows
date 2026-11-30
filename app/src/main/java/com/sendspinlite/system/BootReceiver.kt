@@ -25,7 +25,8 @@ class BootReceiver : BroadcastReceiver() {
                 return
             }
 
-            val clientName = prefs.getString("client_name", null)?.takeIf { it.isNotBlank() } ?: "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+            val clientName = prefs.getString("client_name", null)?.takeIf { it.isNotBlank() }
+                ?: "${Build.MANUFACTURER} ${Build.MODEL}"
 
             // Get or retrieve hardware device ID
             var deviceId = prefs.getString("device_id", null)
