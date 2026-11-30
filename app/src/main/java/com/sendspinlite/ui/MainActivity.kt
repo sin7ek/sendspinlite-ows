@@ -429,7 +429,12 @@ private fun PlayerScreen(vm: PlayerViewModel) {
                 onDismissRequest = { showNameDialog = false },
                 title = { Text("Player name") },
                 text = { OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, singleLine = true) },
-                confirmButton = { Button(onClick = { vm.setPlayerName(nameInput); showNameDialog = false }) { Text("Save") } },
+                confirmButton = {
+                    Button(onClick = {
+                        vm.setPlayerName(nameInput)
+                        showNameDialog = false
+                    }) { Text("Save") }
+                },
                 dismissButton = { TextButton(onClick = { showNameDialog = false }) { Text("Cancel") } },
             )
         }
@@ -603,11 +608,13 @@ private fun PlayerScreen(vm: PlayerViewModel) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (crashReportingEnabled) {
                             Text(
-                                "SendspinLite-OWS crashed during the last session. The crash was automatically reported to help improve the app.",
+                                "SendspinLite-OWS crashed during the last session. " +
+                                    "The crash was automatically reported to help improve the app.",
                             )
                         } else {
                             Text(
-                                "SendspinLite-OWS crashed during the last session. Would you like to send an anonymous crash report to help improve the app?",
+                                "SendspinLite-OWS crashed during the last session. " +
+                                    "Would you like to send an anonymous crash report to help improve the app?",
                             )
                             if (!vm.isCrashReportingAvailable) {
                                 Text(
@@ -910,7 +917,7 @@ private fun PlayerScreen(vm: PlayerViewModel) {
 
                 Divider(modifier = Modifier.padding(vertical = 4.dp))
 
-                OwsUpdatePanel(ui.connected || ui.audioOutputStarted || ui.playbackState == "playing")
+                owsUpdatePanel(ui.connected || ui.audioOutputStarted || ui.playbackState == "playing")
                 Text(
                     text = "App Updates",
                     style = MaterialTheme.typography.body2,
