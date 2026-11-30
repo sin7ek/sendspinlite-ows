@@ -12,13 +12,13 @@ import androidx.core.content.ContextCompat
  *
  * Registered dynamically by [SendspinService] with [ContextCompat.RECEIVER_EXPORTED] while the
  * service is alive. Manifest registration alone cannot receive these custom actions on modern
- * targetSdk; senders should also setPackage("com.sendspinlite").
+ * targetSdk; senders should also setPackage("com.sendspinlite.ows").
  *
  * Supported Actions:
- * - `com.sendspinlite.ACTION_DUCK`
- * - `com.sendspinlite.ACTION_UNDUCK`
- * - `com.sendspinlite.ACTION_SET_APP_VOLUME`
- * - `com.sendspinlite.ACTION_TOGGLE_DUCK`
+ * - `com.sendspinlite.ows.ACTION_DUCK`
+ * - `com.sendspinlite.ows.ACTION_UNDUCK`
+ * - `com.sendspinlite.ows.ACTION_SET_APP_VOLUME`
+ * - `com.sendspinlite.ows.ACTION_TOGGLE_DUCK`
  */
 class SendspinIntentReceiver : BroadcastReceiver() {
     private val tag = "SendspinIntentReceiver"
@@ -38,7 +38,7 @@ class SendspinIntentReceiver : BroadcastReceiver() {
 
         try {
             ContextCompat.startForegroundService(context, serviceIntent)
-        } catch (e: Exception) {
+        } catch (e: RuntimeException) {
             Log.e(tag, "Failed to forward intent action $action to SendspinService", e)
         }
     }
