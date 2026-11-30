@@ -49,15 +49,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val deviceId: String = getOrCreateDeviceId()
     private val defaultName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
-    private val _savedServers = MutableStateFlow(
-        sharedPrefs.getStringSet("saved_servers", emptySet()).orEmpty().toList().sorted(),
-    )
+    private val _savedServers =
+        MutableStateFlow(
+            sharedPrefs.getStringSet("saved_servers", emptySet()).orEmpty().toList().sorted(),
+        )
     val savedServers: StateFlow<List<String>> = _savedServers
     private val _selectedUrl = MutableStateFlow(sharedPrefs.getString(KEY_WS_URL, "").orEmpty())
     val selectedUrl: StateFlow<String> = _selectedUrl
-    private val _playerName = MutableStateFlow(
-        sharedPrefs.getString("client_name", defaultName).orEmpty().ifBlank { defaultName },
-    )
+    private val _playerName =
+        MutableStateFlow(
+            sharedPrefs.getString("client_name", defaultName).orEmpty().ifBlank { defaultName },
+        )
     val playerName: StateFlow<String> = _playerName
     private val _connectionEnabled = MutableStateFlow(sharedPrefs.getBoolean("connection_enabled", true))
     val connectionEnabled: StateFlow<Boolean> = _connectionEnabled
@@ -200,25 +202,26 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 localBinder?.setUiMirrorEnabled(true)
 
                 service?.let { svc ->
-                    mirrorJob = viewModelScope.launch {
-                        svc.uiState.collect { serviceState ->
-                            // The service handles volume and mute even when the UI is closed.
-                            // Mirror its state here.
+                    mirrorJob =
+                        viewModelScope.launch {
+                            svc.uiState.collect { serviceState ->
+                                // The service handles volume and mute even when the UI is closed.
+                                // Mirror its state here.
 
-                            // Preserve local UI volume unless the service reports a server change
-                            // or the UI still has its default volume.
-                            if (serviceState.playerVolumeFromServer || _ui.value.playerVolume == 100) {
-                                _ui.value = serviceState
-                            } else {
-                                // Keep local volume, update everything else
-                                _ui.value =
-                                    serviceState.copy(
-                                        playerVolume = _ui.value.playerVolume,
-                                        playerVolumeFromServer = false,
-                                    )
+                                // Preserve local UI volume unless the service reports a server change
+                                // or the UI still has its default volume.
+                                if (serviceState.playerVolumeFromServer || _ui.value.playerVolume == 100) {
+                                    _ui.value = serviceState
+                                } else {
+                                    // Keep local volume, update everything else
+                                    _ui.value =
+                                        serviceState.copy(
+                                            playerVolume = _ui.value.playerVolume,
+                                            playerVolumeFromServer = false,
+                                        )
+                                }
                             }
                         }
-                    }
                 }
             }
 
@@ -288,9 +291,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
         if (!serviceRequested) {
             val intent = Intent(getApplication(), SendspinService::class.java)
-            serviceRequested = getApplication<Application>().bindService(
-                intent, serviceConnection, Context.BIND_AUTO_CREATE,
-            )
+            serviceRequested =
+                getApplication<Application>().bindService(
+                    intent,
+                    serviceConnection,
+                    Context.BIND_AUTO_CREATE,
+                )
         }
         SendspinService.startService(getApplication(), url, deviceId, _playerName.value)
     }
@@ -329,10 +335,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         serviceBound = false
         service = null
         SendspinService.stopService(getApplication())
-        _ui.value = UiState(wsUrl = _selectedUrl.value, clientId = deviceId, clientName = _playerName.value,
-            status = "disconnected", playerVolume = getSystemMediaVolume(),
-            staticDelayMs = sharedPrefs.getLong(KEY_STATIC_DELAY_MS, DEFAULT_STATIC_DELAY_MS),
-            isLowMemoryDevice = checkIsLowMemoryDevice(), isTV = checkIsTV(), discoveryTimeoutExpired = true)
+        _ui.value =
+            UiState(
+                wsUrl = _selectedUrl.value,
+                clientId = deviceId,
+                clientName = _playerName.value,
+                status = "disconnected",
+                playerVolume = getSystemMediaVolume(),
+                staticDelayMs = sharedPrefs.getLong(KEY_STATIC_DELAY_MS, DEFAULT_STATIC_DELAY_MS),
+                isLowMemoryDevice = checkIsLowMemoryDevice(),
+                isTV = checkIsTV(),
+                discoveryTimeoutExpired = true,
+            )
     }
 
     fun setStaticDelayMs(ms: Long) {
