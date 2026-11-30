@@ -49,11 +49,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val deviceId: String = getOrCreateDeviceId()
     private val defaultName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
-    private val _savedServers = MutableStateFlow(sharedPrefs.getStringSet("saved_servers", emptySet()).orEmpty().toList().sorted())
+    private val _savedServers = MutableStateFlow(
+        sharedPrefs.getStringSet("saved_servers", emptySet()).orEmpty().toList().sorted(),
+    )
     val savedServers: StateFlow<List<String>> = _savedServers
     private val _selectedUrl = MutableStateFlow(sharedPrefs.getString(KEY_WS_URL, "").orEmpty())
     val selectedUrl: StateFlow<String> = _selectedUrl
-    private val _playerName = MutableStateFlow(sharedPrefs.getString("client_name", defaultName).orEmpty().ifBlank { defaultName })
+    private val _playerName = MutableStateFlow(
+        sharedPrefs.getString("client_name", defaultName).orEmpty().ifBlank { defaultName },
+    )
     val playerName: StateFlow<String> = _playerName
     private val _connectionEnabled = MutableStateFlow(sharedPrefs.getBoolean("connection_enabled", true))
     val connectionEnabled: StateFlow<Boolean> = _connectionEnabled
@@ -284,7 +288,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
         if (!serviceRequested) {
             val intent = Intent(getApplication(), SendspinService::class.java)
-            serviceRequested = getApplication<Application>().bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+            serviceRequested = getApplication<Application>().bindService(
+                intent, serviceConnection, Context.BIND_AUTO_CREATE,
+            )
         }
         SendspinService.startService(getApplication(), url, deviceId, _playerName.value)
     }
@@ -345,19 +351,33 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
+private const val DEFAULT_SENDSPIN_PORT = 8927
+private const val MAX_TCP_PORT = 65535
+
 /** Accept a complete WebSocket URL or a host[:port], with the standard Sendspin path. */
 internal fun normalizeServerUrl(raw: String): String? {
     val input = raw.trim()
     if (input.isEmpty() || input.any { it.isWhitespace() }) return null
     return try {
-        val uri = java.net.URI(if (input.contains("://")) input else "ws://$input")
-        if (uri.scheme !in listOf("ws", "wss") || uri.host.isNullOrBlank() ||
-            uri.userInfo != null || uri.fragment != null || uri.port == 0 || uri.port > 65535) return null
-        if (uri.rawAuthority.endsWith(":")) return null
-        val port = if (uri.port == -1 && !input.contains("://")) 8927 else uri.port
-        val path = uri.path.orEmpty().ifBlank { "/sendspin" }
-        java.net.URI(uri.scheme, null, uri.host, port, path, uri.query, null).toASCIIString()
-    } catch (e: Exception) {
+        val explicitScheme = input.contains("://")
+        val uri = java.net.URI(if (explicitScheme) input else "ws://$input")
+        if (isValidServerUri(uri)) {
+            val port = if (uri.port == -1 && !explicitScheme) DEFAULT_SENDSPIN_PORT else uri.port
+            val path = uri.path.orEmpty().ifBlank { "/sendspin" }
+            java.net.URI(uri.scheme, null, uri.host, port, path, uri.query, null).toASCIIString()
+        } else {
+            null
+        }
+    } catch (invalidUri: java.net.URISyntaxException) {
+        android.util.Log.d("ServerUrl", "Invalid server URL syntax")
         null
     }
+}
+
+private fun isValidServerUri(uri: java.net.URI): Boolean {
+    val validHost = uri.scheme in listOf("ws", "wss") && !uri.host.isNullOrBlank()
+    val validPort = uri.port == -1 || uri.port in 1..MAX_TCP_PORT
+    val validAuthority = uri.rawAuthority?.endsWith(":") == false
+    val noCredentialsOrFragment = uri.userInfo == null && uri.fragment == null
+    return validHost && validPort && validAuthority && noCredentialsOrFragment
 }
