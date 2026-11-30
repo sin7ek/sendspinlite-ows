@@ -16,7 +16,10 @@ class ServerUrlTest {
     }
 
     @Test fun rejectsInvalidInput() {
-        listOf("", "http://example.org", "ws://", "host:0", "host:65536", "host:", "ws://user@host", "ws://host/#fragment", "bad host").forEach {
+        listOf(
+            "", "http://example.org", "ws://", "host:0", "host:65536",
+            "host:", "ws://user@host", "ws://host/#fragment", "bad host",
+        ).forEach {
             assertNull(it, normalizeServerUrl(it))
         }
     }
