@@ -910,6 +910,7 @@ private fun PlayerScreen(vm: PlayerViewModel) {
 
                 Divider(modifier = Modifier.padding(vertical = 4.dp))
 
+                OwsUpdatePanel(ui.connected || ui.audioOutputStarted || ui.playbackState == "playing")
                 Text(
                     text = "App Updates",
                     style = MaterialTheme.typography.body2,
