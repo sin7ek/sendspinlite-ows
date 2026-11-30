@@ -156,7 +156,10 @@ class SendspinNativeClient(
         SendspinNative.nativeUpdateVolume(handle, pendingVolume)
         SendspinNative.nativeUpdateMuted(handle, pendingMuted)
         if (pendingStaticDelayMs > 0L) {
-            SendspinNative.nativeUpdateStaticDelay(handle, pendingStaticDelayMs.toInt().coerceIn(0, MAX_STATIC_DELAY_MS))
+            SendspinNative.nativeUpdateStaticDelay(
+                handle,
+                pendingStaticDelayMs.toInt().coerceIn(0, MAX_STATIC_DELAY_MS),
+            )
         }
         Log.i(
             tag,
