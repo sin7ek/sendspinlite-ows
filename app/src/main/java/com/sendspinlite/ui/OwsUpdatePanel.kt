@@ -1,8 +1,20 @@
 package com.sendspinlite.ui
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.Button
+import androidx.compose.material.Divider
+import androidx.compose.material.MaterialTheme
+import androidx.compose.material.Switch
+import androidx.compose.material.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -14,8 +26,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val MAX_RELEASE_NOTES = 3000
+
+// UI boundary: surface platform, network and validation failures; cancellation is rethrown.
+@Suppress("TooGenericExceptionCaught", "LongMethod", "CyclomaticComplexMethod")
 @Composable
-internal fun OwsUpdatePanel(connected: Boolean) {
+internal fun owsUpdatePanel(connected: Boolean) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("ows_updates", 0) }
     val scope = rememberCoroutineScope()
@@ -71,26 +87,25 @@ internal fun OwsUpdatePanel(connected: Boolean) {
         Text("Check for updates")
     }
     release?.let { available ->
-        Text("Available: ${available.tag}")
-        Text(available.notes.take(3000))
-        Button(enabled = !busy && !connected && file == null, onClick = {
-            busy = true
-            scope.launch {
-                try {
-                    status = "Downloading..."
-                    file = withContext(Dispatchers.IO) { OwsUpdater.download(context, available) }
-                    status = "Verified APK ready to install"
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    status = "Download failed: ${e.message}"
-                } finally {
-                    busy = false
+        updateActions(
+            available, file, busy, connected,
+            onDownload = {
+                busy = true
+                scope.launch {
+                    try {
+                        status = "Downloading..."
+                        file = withContext(Dispatchers.IO) { OwsUpdater.download(context, available) }
+                        status = "Verified APK ready to install"
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        status = "Download failed: ${e.message}"
+                    } finally {
+                        busy = false
+                    }
                 }
-            }
-        }) { Text("Download update") }
-        file?.let { verified ->
-            Button(enabled = !busy && !connected, onClick = {
+            },
+            onInstall = { verified ->
                 try {
                     status = if (OwsUpdater.install(context, verified, available)) {
                         "Confirm installation in Android"
@@ -100,9 +115,30 @@ internal fun OwsUpdatePanel(connected: Boolean) {
                 } catch (e: Exception) {
                     status = "Install failed: ${e.message}"
                 }
-            }) { Text("Install verified update") }
-        }
-        if (connected) Text("Disconnect audio before downloading or installing.")
+            },
+        )
     }
     Divider(modifier = Modifier.padding(vertical = 8.dp))
+}
+
+@Composable
+private fun updateActions(
+    available: OwsUpdater.Release,
+    file: File?,
+    busy: Boolean,
+    connected: Boolean,
+    onDownload: () -> Unit,
+    onInstall: (File) -> Unit,
+) {
+    Text("Available: ${available.tag}")
+    Text(available.notes.take(MAX_RELEASE_NOTES))
+    Button(enabled = !busy && !connected && file == null, onClick = onDownload) {
+        Text("Download update")
+    }
+    file?.let { verified ->
+        Button(enabled = !busy && !connected, onClick = { onInstall(verified) }) {
+            Text("Install verified update")
+        }
+    }
+    if (connected) Text("Disconnect audio before downloading or installing.")
 }
