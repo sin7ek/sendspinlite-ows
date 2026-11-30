@@ -23,7 +23,6 @@ internal object OwsUpdater {
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 30_000
     private const val COPY_BUFFER_BYTES = 65_536
-    private const val BYTE_MASK = 0xff
 
     data class Release(val tag: String, val notes: String, val code: Int, val sha: String, val url: String)
 
@@ -89,7 +88,7 @@ internal object OwsUpdater {
             conn.inputStream.use { input ->
                 tmp.outputStream().use { output -> copyAndDigest(input, output, digest) }
             }
-            check(hex(digest.digest()) == release.sha) { "APK checksum mismatch" }
+            check(ApkChecksum.hex(digest.digest()) == release.sha) { "APK checksum mismatch" }
             verify(context, tmp, release.code)
             verified = true
             return tmp
@@ -112,21 +111,6 @@ internal object OwsUpdater {
         }
     }
 
-    private fun hex(bytes: ByteArray): String = bytes.joinToString("") {
-        "%02x".format(it.toInt() and BYTE_MASK)
-    }
-
-    private fun verifyChecksum(file: File, expected: String) {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            copyAndDigest(input, object : OutputStream() {
-                override fun write(b: Int) = Unit
-                override fun write(b: ByteArray, off: Int, len: Int) = Unit
-            }, digest)
-        }
-        check(hex(digest.digest()) == expected) { "APK checksum mismatch" }
-    }
-
     @Suppress("DEPRECATION")
     fun verify(context: Context, file: File, expectedCode: Int) {
         val pm = context.packageManager
@@ -143,7 +127,7 @@ internal object OwsUpdater {
     }
 
     fun install(context: Context, file: File, release: Release): Boolean {
-        verifyChecksum(file, release.sha)
+        ApkChecksum.verifyChecksum(file, release.sha)
         verify(context, file, release.code)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             context.startActivity(
@@ -158,4 +142,26 @@ internal object OwsUpdater {
         })
         return true
     }
+}
+
+private object ApkChecksum {
+    private const val BYTE_MASK = 0xff
+    private const val BUFFER_BYTES = 65_536
+    fun hex(bytes: ByteArray): String = bytes.joinToString("") {
+        "%02x".format(it.toInt() and BYTE_MASK)
+    }
+
+    fun verifyChecksum(file: File, expected: String) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(BUFFER_BYTES)
+            var count = input.read(buffer)
+            while (count >= 0) {
+                digest.update(buffer, 0, count)
+                count = input.read(buffer)
+            }
+        }
+        check(hex(digest.digest()) == expected) { "APK checksum mismatch" }
+    }
+
 }
