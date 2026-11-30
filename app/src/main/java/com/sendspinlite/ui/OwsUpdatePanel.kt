@@ -20,11 +20,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.sendspinlite.BuildConfig
 import com.sendspinlite.update.OwsUpdater
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 private const val MAX_RELEASE_NOTES = 3000
 
@@ -88,7 +88,9 @@ internal fun owsUpdatePanel(connected: Boolean) {
     }
     release?.let { available ->
         updateActions(
-            available, file, !busy && !connected,
+            available,
+            file,
+            !busy && !connected,
             onDownload = {
                 busy = true
                 scope.launch {
@@ -107,11 +109,12 @@ internal fun owsUpdatePanel(connected: Boolean) {
             },
             onInstall = { verified ->
                 try {
-                    status = if (OwsUpdater.install(context, verified, available)) {
-                        "Confirm installation in Android"
-                    } else {
-                        "Allow installation from this app, then tap Install again"
-                    }
+                    status =
+                        if (OwsUpdater.install(context, verified, available)) {
+                            "Confirm installation in Android"
+                        } else {
+                            "Allow installation from this app, then tap Install again"
+                        }
                 } catch (e: Exception) {
                     status = "Install failed: ${e.message}"
                 }
