@@ -89,13 +89,7 @@ internal object ManagedUpdates {
             installer.openSession(id).use { session ->
                 writeApk(session, file)
                 if (!isOffline() || source(context) != endpoint) return
-                val result = PendingIntent.getBroadcast(
-                    context,
-                    id,
-                    Intent(context, ManagedUpdateReceiver::class.java),
-                    PendingIntent.FLAG_UPDATE_CURRENT or
-                        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0),
-                )
+                val result = resultIntent(context, id)
                 val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 check(
                     prefs.edit().putInt(LAST_ATTEMPT, release.code)
@@ -108,6 +102,19 @@ internal object ManagedUpdates {
             if (!committed) installer.abandonSession(id)
         }
     }
+
+    private fun resultIntent(
+        context: Context,
+        id: Int,
+    ): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            id,
+            Intent(context, ManagedUpdateReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0),
+        )
+
     private fun writeApk(
         session: PackageInstaller.Session,
         file: File,
