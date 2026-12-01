@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.Button
 import androidx.compose.material.Divider
 import androidx.compose.material.MaterialTheme
+import androidx.compose.material.OutlinedTextField
 import androidx.compose.material.Switch
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +36,7 @@ internal fun owsUpdatePanel(connected: Boolean) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("ows_updates", 0) }
     val scope = rememberCoroutineScope()
+    var localSource by remember { mutableStateOf(prefs.getString("local_source", "").orEmpty()) }
     var beta by remember { mutableStateOf(prefs.getBoolean("beta", false)) }
     var autoCheck by remember { mutableStateOf(prefs.getBoolean("auto_check", false)) }
     var release by remember { mutableStateOf<OwsUpdater.Release?>(null) }
@@ -48,7 +50,7 @@ internal fun owsUpdatePanel(connected: Boolean) {
         file = null
         status = "Checking..."
         try {
-            release = withContext(Dispatchers.IO) { OwsUpdater.check(beta) }
+            release = withContext(Dispatchers.IO) { if (localSource.isBlank()) OwsUpdater.check(beta) else OwsUpdater.checkLocal(localSource) }
             status = if (release == null) "No newer release found" else "Update available"
         } catch (e: CancellationException) {
             throw e
@@ -59,12 +61,26 @@ internal fun owsUpdatePanel(connected: Boolean) {
         }
     }
 
-    LaunchedEffect(autoCheck, beta) {
-        if (autoCheck && !busy) checkRelease()
+    LaunchedEffect(autoCheck, beta, localSource) {
+        if (autoCheck && !busy && localSource.isBlank()) checkRelease()
     }
 
     Text("Software updates", style = MaterialTheme.typography.h6)
     Text("Installed: ${BuildConfig.VERSION_NAME}")
+    OutlinedTextField(
+        value = localSource,
+        onValueChange = {
+            localSource = it
+            prefs.edit().putString("local_source", it).apply()
+            release = null
+            file = null
+            status = "Not checked"
+        },
+        enabled = !busy,
+        label = { Text("Local update server (optional)") },
+        singleLine = true,
+    )
+    Text("Leave empty for GitHub. Local source is an explicit opt-in.")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Include beta releases", modifier = Modifier.weight(1f))
         Switch(checked = beta, enabled = !busy, onCheckedChange = {
