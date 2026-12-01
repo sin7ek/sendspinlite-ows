@@ -124,6 +124,8 @@ private fun releaseDeviceOwner(context: Context): String {
     val policy = context.getSystemService(DevicePolicyManager::class.java)
         ?: return "Device management unavailable"
     return runCatching {
+        context.getSharedPreferences("ows_updates", Context.MODE_PRIVATE).edit()
+            .putBoolean("managed_auto", false).apply()
         if (policy.isDeviceOwnerApp(context.packageName)) {
             policy.clearDeviceOwnerApp(context.packageName)
         }
