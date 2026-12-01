@@ -1,6 +1,7 @@
 package com.sendspinlite.ui
 
 import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
 import android.view.Window
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.sendspinlite.system.OwsDeviceAdminReceiver
 import com.sendspinlite.system.SendspinSystemUtils
 
 private const val DIM_BRIGHTNESS = 0.05f
@@ -102,6 +104,7 @@ internal fun endpointSettingsPanel(settings: EndpointSettings) {
     }
     Text("Turn off Keep screen awake for screen-off endpoint operation.")
     Text(if (owner) "Device Owner: active" else "Device Owner: not provisioned")
+    rebootDevicePanel(owner, settings.autoConnectBoot)
     if (owner) {
         Button(onClick = { confirmRemoval = true }) {
             Text("Remove Device Owner")
@@ -147,4 +150,56 @@ private fun releaseDeviceOwner(context: Context): String {
             "Device Owner removed"
         }
     }.getOrElse { "Removal failed: ${it.message}" }
+}
+
+@Composable
+private fun rebootDevicePanel(
+    owner: Boolean,
+    autoConnectBoot: Boolean,
+) {
+    val context = LocalContext.current
+    var confirm by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    if (owner) {
+        Button(onClick = { confirm = true }) {
+            Text("Reboot device")
+        }
+    }
+    if (status.isNotEmpty()) Text(status)
+    if (confirm && owner) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Reboot Android device?") },
+            text = {
+                Text(
+                    "Playback will be interrupted. App data and Device Owner are retained. " +
+                        if (autoConnectBoot) {
+                            "Auto-connect after reboot is enabled."
+                        } else {
+                            "Auto-connect is disabled; reconnect manually after reboot."
+                        },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    status = rebootDevice(context)
+                }) { Text("Reboot") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+private fun rebootDevice(context: Context): String {
+    val policy =
+        context.getSystemService(DevicePolicyManager::class.java)
+            ?: return "Device management unavailable"
+    if (!policy.isDeviceOwnerApp(context.packageName)) return "Device Owner required"
+    return runCatching {
+        policy.reboot(ComponentName(context, OwsDeviceAdminReceiver::class.java))
+        "Reboot requested"
+    }.getOrElse { "Reboot failed: ${it.message}" }
 }
