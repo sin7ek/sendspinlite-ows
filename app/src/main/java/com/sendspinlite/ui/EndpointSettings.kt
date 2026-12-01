@@ -27,12 +27,19 @@ private const val DIM_BRIGHTNESS = 0.05f
 internal class EndpointSettings(private val prefs: SharedPreferences) {
     var keepAwake by mutableStateOf(prefs.getBoolean("keep_awake", false))
         private set
+    var autoConnectBoot by mutableStateOf(prefs.getBoolean("auto_connect_boot", true))
+        private set
     var dim by mutableStateOf(prefs.getBoolean("dim_screen", false))
         private set
 
     fun updateKeepAwake(value: Boolean) {
         keepAwake = value
         prefs.edit().putBoolean("keep_awake", value).apply()
+    }
+
+    fun updateAutoConnectBoot(value: Boolean) {
+        autoConnectBoot = value
+        prefs.edit().putBoolean("auto_connect_boot", value).apply()
     }
 
     fun updateDim(value: Boolean) {
@@ -88,6 +95,10 @@ internal fun endpointSettingsPanel(settings: EndpointSettings) {
     Row {
         Text("Dim screen", modifier = Modifier.weight(1f))
         Switch(checked = settings.dim, onCheckedChange = settings::updateDim)
+    }
+    Row {
+        Text("Auto-connect after reboot", modifier = Modifier.weight(1f))
+        Switch(checked = settings.autoConnectBoot, onCheckedChange = settings::updateAutoConnectBoot)
     }
     Text("Turn off Keep screen awake for screen-off endpoint operation.")
     Text(if (owner) "Device Owner: active" else "Device Owner: not provisioned")
