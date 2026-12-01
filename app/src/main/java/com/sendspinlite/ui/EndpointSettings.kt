@@ -132,8 +132,9 @@ internal fun endpointSettingsPanel(settings: EndpointSettings) {
 
 @Suppress("DEPRECATION")
 private fun releaseDeviceOwner(context: Context): String {
-    val policy = context.getSystemService(DevicePolicyManager::class.java)
-        ?: return "Device management unavailable"
+    val policy =
+        context.getSystemService(DevicePolicyManager::class.java)
+            ?: return "Device management unavailable"
     return runCatching {
         context.getSharedPreferences("ows_updates", Context.MODE_PRIVATE).edit()
             .putBoolean("managed_auto", false).apply()
