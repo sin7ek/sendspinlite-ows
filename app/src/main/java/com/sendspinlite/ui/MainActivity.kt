@@ -144,7 +144,10 @@ internal fun Throwable.isAndroidTopOfTaskResumeFailure(): Boolean =
 
 @Composable
 @Suppress("LongMethod", "CyclomaticComplexMethod")
-private fun playerScreen(vm: PlayerViewModel, window: android.view.Window) {
+private fun playerScreen(
+    vm: PlayerViewModel,
+    window: android.view.Window,
+) {
     val ui by vm.ui.collectAsState()
     val discoveredServers by vm.discoveredServers.collectAsState()
     val crashReportingEnabled by vm.crashReportingEnabled.collectAsState()
