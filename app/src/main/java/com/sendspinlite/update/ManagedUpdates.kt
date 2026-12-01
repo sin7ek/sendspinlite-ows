@@ -1,0 +1,120 @@
+package com.sendspinlite.update
+
+import android.app.PendingIntent
+import android.app.admin.DevicePolicyManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.os.Build
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+
+internal object ManagedUpdates {
+    private const val PREFS = "ows_updates"
+    private const val INTERVAL_MS = 60_000L
+    private const val TAG = "OwsManagedUpdates"
+    private const val LAST_ATTEMPT = "managed_last_attempt"
+
+    fun isOwner(context: Context): Boolean =
+        context.getSystemService(DevicePolicyManager::class.java)?.isDeviceOwnerApp(context.packageName) == true
+
+    private fun source(context: Context): String? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!isOwner(context) || !prefs.getBoolean("managed_auto", false)) return null
+        return prefs.getString("local_source", null)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    suspend fun poll(context: Context, isOffline: () -> Boolean) {
+        while (true) {
+            delay(INTERVAL_MS)
+            if (!isOffline()) continue
+            try {
+                withContext(Dispatchers.IO) { checkAndInstall(context, isOffline) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Managed update check failed", e)
+            }
+        }
+    }
+
+    private fun checkAndInstall(context: Context, isOffline: () -> Boolean) {
+        val endpoint = source(context) ?: return
+        val release = OwsUpdater.checkLocal(endpoint) ?: return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getInt(LAST_ATTEMPT, 0) >= release.code) return
+        val installer = context.packageManager.packageInstaller
+        if (installer.mySessions.isNotEmpty()) return
+        val file = OwsUpdater.download(context, release)
+        try {
+            if (!isOffline() || source(context) != endpoint) return
+            OwsUpdater.verifyDownload(context, file, release)
+            install(context, file, release, endpoint, isOffline)
+        } finally {
+            file.delete()
+        }
+    }
+
+    private fun install(
+        context: Context,
+        file: File,
+        release: OwsUpdater.Release,
+        endpoint: String,
+        isOffline: () -> Boolean,
+    ) {
+        val installer = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        params.setAppPackageName(context.packageName)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        }
+        val id = installer.createSession(params)
+        var committed = false
+        try {
+            installer.openSession(id).use { session ->
+                session.openWrite("base.apk", 0, file.length()).use { output ->
+                    file.inputStream().use { input -> input.copyTo(output) }
+                    session.fsync(output)
+                }
+                if (!isOffline() || source(context) != endpoint) return
+                val result = PendingIntent.getBroadcast(
+                    context,
+                    id,
+                    Intent(context, ManagedUpdateReceiver::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or
+                        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0),
+                )
+                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                prefs.edit().putInt(LAST_ATTEMPT, release.code).putString("managed_status", "Installing " + release.tag).commit()
+                session.commit(result.intentSender)
+                committed = true
+            }
+        } finally {
+            if (!committed) installer.abandonSession(id)
+        }
+    }
+}
+
+/** Explicit, non-exported result target for our own PackageInstaller sessions. */
+class ManagedUpdateReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val message = when (status) {
+            PackageInstaller.STATUS_SUCCESS -> "Managed update installed"
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> "Android requires confirmation; use manual update"
+            else -> "Managed update failed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+        }
+        context.getSharedPreferences("ows_updates", Context.MODE_PRIVATE).edit()
+            .putString("managed_status", message).apply()
+        Log.i("OwsManagedUpdates", message)
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+            if (id >= 0) runCatching { context.packageManager.packageInstaller.abandonSession(id) }
+        }
+    }
+}
