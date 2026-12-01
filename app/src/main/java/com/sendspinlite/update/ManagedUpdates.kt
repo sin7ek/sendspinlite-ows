@@ -29,7 +29,12 @@ internal object ManagedUpdates {
         return prefs.getString("local_source", null)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
-    suspend fun poll(context: Context, isOffline: () -> Boolean) {
+    // Network, filesystem and Android installer failures must not stop audio service.
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun poll(
+        context: Context,
+        isOffline: () -> Boolean,
+    ) {
         while (true) {
             delay(INTERVAL_MS)
             if (!isOffline()) continue
@@ -43,7 +48,12 @@ internal object ManagedUpdates {
         }
     }
 
-    private fun checkAndInstall(context: Context, isOffline: () -> Boolean) {
+    // Guard clauses deliberately keep the maintenance safety checks explicit.
+    @Suppress("ReturnCount")
+    private fun checkAndInstall(
+        context: Context,
+        isOffline: () -> Boolean,
+    ) {
         val endpoint = source(context) ?: return
         val release = OwsUpdater.checkLocal(endpoint) ?: return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -77,10 +87,7 @@ internal object ManagedUpdates {
         var committed = false
         try {
             installer.openSession(id).use { session ->
-                session.openWrite("base.apk", 0, file.length()).use { output ->
-                    file.inputStream().use { input -> input.copyTo(output) }
-                    session.fsync(output)
-                }
+                writeApk(session, file)
                 if (!isOffline() || source(context) != endpoint) return
                 val result = PendingIntent.getBroadcast(
                     context,
@@ -90,7 +97,10 @@ internal object ManagedUpdates {
                         (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0),
                 )
                 val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                prefs.edit().putInt(LAST_ATTEMPT, release.code).putString("managed_status", "Installing " + release.tag).commit()
+                check(
+                    prefs.edit().putInt(LAST_ATTEMPT, release.code)
+                        .putString("managed_status", "Installing " + release.tag).commit(),
+                ) { "Could not persist update attempt" }
                 session.commit(result.intentSender)
                 committed = true
             }
@@ -98,11 +108,23 @@ internal object ManagedUpdates {
             if (!committed) installer.abandonSession(id)
         }
     }
+    private fun writeApk(
+        session: PackageInstaller.Session,
+        file: File,
+    ) {
+        session.openWrite("base.apk", 0, file.length()).use { output ->
+            file.inputStream().use { input -> input.copyTo(output) }
+            session.fsync(output)
+        }
+    }
 }
 
 /** Explicit, non-exported result target for our own PackageInstaller sessions. */
 class ManagedUpdateReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val message = when (status) {
             PackageInstaller.STATUS_SUCCESS -> "Managed update installed"
