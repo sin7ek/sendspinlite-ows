@@ -24,22 +24,33 @@ internal object OwsUpdater {
     private const val READ_TIMEOUT_MS = 30_000
     private const val COPY_BUFFER_BYTES = 65_536
 
-    data class Release(val tag: String, val notes: String, val code: Int, val sha: String, val url: String)
+    data class Release(val tag: String, val notes: String, val code: Int, val sha: String, val url: String, val local: Boolean = false)
 
-    private fun connection(url: String): HttpURLConnection {
-        require(URL(url).protocol == "https")
+    private fun connection(url: String, local: Boolean = false): HttpURLConnection {
+        require(URL(url).protocol == "https" || (local && URL(url).protocol == "http"))
         return (URL(url).openConnection() as HttpURLConnection).apply {
+            if (local) instanceFollowRedirects = false
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             setRequestProperty("User-Agent", "SendspinLite-OWS")
         }
     }
 
-    private fun readText(url: String): String {
-        val conn = connection(url)
+    private fun readText(url: String, local: Boolean = false): String {
+        val conn = connection(url, local)
         try {
             check(conn.responseCode == HttpURLConnection.HTTP_OK) { "GitHub HTTP ${conn.responseCode}" }
-            return conn.inputStream.bufferedReader().use { it.readText() }
+            return conn.inputStream.bufferedReader().use { reader ->
+                val chars = CharArray(COPY_BUFFER_BYTES)
+                val result = StringBuilder()
+                var count = reader.read(chars)
+                while (count >= 0) {
+                    check(!local || result.length + count <= COPY_BUFFER_BYTES) { "Update metadata too large" }
+                    result.append(chars, 0, count)
+                    count = reader.read(chars)
+                }
+                result.toString()
+            }
         } finally {
             conn.disconnect()
         }
@@ -53,6 +64,22 @@ internal object OwsUpdater {
             .map { readRelease(it) }
             .filter { it.code > BuildConfig.VERSION_CODE }
             .maxByOrNull { it.code }
+    }
+
+    fun checkLocal(server: String): Release? {
+        val base = server.trim().trimEnd('/')
+        val uri = java.net.URI(base)
+        require(uri.scheme in listOf("http", "https") && uri.host != null)
+        require(uri.userInfo == null && uri.query == null && uri.fragment == null)
+        val manifest = JSONObject(readText("$base/update.json", local = true))
+        require(manifest.getString("package") == BuildConfig.APPLICATION_ID)
+        val version = manifest.getString("version")
+        require(version.matches(Regex("[0-9]+[.][0-9]+-ows[.][0-9]+")))
+        val code = manifest.getInt("versionCode")
+        val sha = manifest.getString("sha256").lowercase()
+        require(sha.matches(Regex("[0-9a-f]{64}")))
+        if (code <= BuildConfig.VERSION_CODE) return null
+        return Release("v$version", "Local OpenSurround release", code, sha, "$base/$APK", local = true)
     }
 
     private fun isEligible(
@@ -86,7 +113,7 @@ internal object OwsUpdater {
     ): File {
         val dir = File(context.filesDir, "updates").apply { mkdirs() }
         val tmp = File.createTempFile("ows-", ".apk", dir)
-        val conn = connection(release.url)
+        val conn = connection(release.url, release.local)
         var verified = false
         try {
             check(conn.responseCode == HttpURLConnection.HTTP_OK) { "Download HTTP ${conn.responseCode}" }
