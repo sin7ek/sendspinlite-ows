@@ -167,13 +167,17 @@ internal object OwsUpdater {
         check(trusted.isNotEmpty() && actual == trusted) { "APK signing certificate differs from installed app" }
     }
 
+    fun verifyDownload(context: Context, file: File, release: Release) {
+        ApkChecksum.verifyChecksum(file, release.sha)
+        verify(context, file, release.code)
+    }
+
     fun install(
         context: Context,
         file: File,
         release: Release,
     ): Boolean {
-        ApkChecksum.verifyChecksum(file, release.sha)
-        verify(context, file, release.code)
+        verifyDownload(context, file, release)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             context.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")),
