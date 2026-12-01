@@ -8,10 +8,10 @@ import android.view.WindowManager
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.AlertDialog
 import androidx.compose.material.Button
-import androidx.compose.material.TextButton
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Switch
 import androidx.compose.material.Text
+import androidx.compose.material.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -30,12 +30,12 @@ internal class EndpointSettings(private val prefs: SharedPreferences) {
     var dim by mutableStateOf(prefs.getBoolean("dim_screen", false))
         private set
 
-    fun setKeepAwake(value: Boolean) {
+    fun updateKeepAwake(value: Boolean) {
         keepAwake = value
         prefs.edit().putBoolean("keep_awake", value).apply()
     }
 
-    fun setDim(value: Boolean) {
+    fun updateDim(value: Boolean) {
         dim = value
         prefs.edit().putBoolean("dim_screen", value).apply()
     }
@@ -73,6 +73,7 @@ internal fun applyEndpointDisplay(
 }
 
 @Composable
+@Suppress("LongMethod")
 internal fun endpointSettingsPanel(settings: EndpointSettings) {
     val context = LocalContext.current
     val policy = context.getSystemService(DevicePolicyManager::class.java)
@@ -82,11 +83,11 @@ internal fun endpointSettingsPanel(settings: EndpointSettings) {
     Text("Dedicated audio endpoint", style = MaterialTheme.typography.h6)
     Row {
         Text("Keep screen awake (setup)", modifier = Modifier.weight(1f))
-        Switch(checked = settings.keepAwake, onCheckedChange = settings::setKeepAwake)
+        Switch(checked = settings.keepAwake, onCheckedChange = settings::updateKeepAwake)
     }
     Row {
         Text("Dim screen", modifier = Modifier.weight(1f))
-        Switch(checked = settings.dim, onCheckedChange = settings::setDim)
+        Switch(checked = settings.dim, onCheckedChange = settings::updateDim)
     }
     Text("Turn off Keep screen awake for screen-off endpoint operation.")
     Text(if (owner) "Device Owner: active" else "Device Owner: not provisioned")
