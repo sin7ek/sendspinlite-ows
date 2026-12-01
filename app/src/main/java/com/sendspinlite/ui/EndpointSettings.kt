@@ -6,7 +6,9 @@ import android.content.SharedPreferences
 import android.view.Window
 import android.view.WindowManager
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material.AlertDialog
 import androidx.compose.material.Button
+import androidx.compose.material.TextButton
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Switch
 import androidx.compose.material.Text
@@ -74,7 +76,9 @@ internal fun applyEndpointDisplay(
 internal fun endpointSettingsPanel(settings: EndpointSettings) {
     val context = LocalContext.current
     val policy = context.getSystemService(DevicePolicyManager::class.java)
-    val owner = policy?.isDeviceOwnerApp(context.packageName) == true
+    var owner by remember { mutableStateOf(policy?.isDeviceOwnerApp(context.packageName) == true) }
+    var confirmRemoval by remember { mutableStateOf(false) }
+    var removalStatus by remember { mutableStateOf("") }
     Text("Dedicated audio endpoint", style = MaterialTheme.typography.h6)
     Row {
         Text("Keep screen awake (setup)", modifier = Modifier.weight(1f))
@@ -86,7 +90,46 @@ internal fun endpointSettingsPanel(settings: EndpointSettings) {
     }
     Text("Turn off Keep screen awake for screen-off endpoint operation.")
     Text(if (owner) "Device Owner: active" else "Device Owner: not provisioned")
+    if (owner) {
+        Button(onClick = { confirmRemoval = true }) {
+            Text("Remove Device Owner")
+        }
+    }
+    if (removalStatus.isNotEmpty()) Text(removalStatus)
+    if (confirmRemoval) {
+        AlertDialog(
+            onDismissRequest = { confirmRemoval = false },
+            title = { Text("Remove Device Owner?") },
+            text = { Text("Release device management. Audio settings and app data are retained.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRemoval = false
+                    removalStatus = releaseDeviceOwner(context)
+                    owner = policy?.isDeviceOwnerApp(context.packageName) == true
+                }) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemoval = false }) { Text("Cancel") }
+            },
+        )
+    }
     Button(onClick = { SendspinSystemUtils.requestBatteryOptimizationExemption(context) }) {
         Text("Battery optimization exemption")
     }
+}
+
+@Suppress("DEPRECATION")
+private fun releaseDeviceOwner(context: Context): String {
+    val policy = context.getSystemService(DevicePolicyManager::class.java)
+        ?: return "Device management unavailable"
+    return runCatching {
+        if (policy.isDeviceOwnerApp(context.packageName)) {
+            policy.clearDeviceOwnerApp(context.packageName)
+        }
+        if (policy.isDeviceOwnerApp(context.packageName)) {
+            "Device Owner still active"
+        } else {
+            "Device Owner removed"
+        }
+    }.getOrElse { "Removal failed: ${it.message}" }
 }
