@@ -34,12 +34,31 @@ No wipe, kiosk restrictions, uninstall block or disabling ADB is implemented.
 - Provision and remove owner without erasing app settings, then reconnect.
 - Repeat on each supported Android version before fleet deployment.
 
-## Central updates (not yet implemented)
+## Central updates (experimental)
 
-Use the existing signed release APK and update.json as the starting point.
-A future local update endpoint should serve signed APKs, support explicit
-opt-in, prevent downgrades, verify signer/package/hash and defer installation
-while playing. Managed installation requires PackageInstaller result handling
-and an independently reversible Device Owner setup. A normal app still requires
-Android installation confirmation. Never accept arbitrary APK URLs or unsigned
-remote commands. No remote installation, lock task or remote wipe in this build.
+Set Local update server in Software updates to http://10.77.0.1:8938
+for the dedicated OpenSurround network. Leave it empty for GitHub.
+Stage the signed APK and update.json in a release-specific directory on the
+NUC and run OpenSurround's tools/serve_endpoint_updates.py against it.
+Do not expose the HTTP listener to an untrusted network.
+
+For managed updates, provision Device Owner on one test device, explicitly
+enable Managed updates during maintenance, and stop the audio server while
+leaving the endpoint service running and reconnect enabled. Do not press
+Disconnect in the app: that stops the service. The poll interval is 60 s.
+The client verifies package, version, checksum and installed signer.
+A failed or user-action-required install is not retried automatically for
+the same version; toggle managed updates off/on to retry after investigation.
+Turning off the switch or removing Device Owner blocks future commits;
+an installation already committed to Android may still complete.
+
+The package replacement receiver attempts to restore the saved connection
+unless the user disconnected. Android background restrictions may prevent
+service restart; verify with logcat and open the app if necessary.
+Auto-connect after reboot is separately configurable and defaults to true.
+
+Test with a newer signed release (e.g. 1.7-ows.3 after 1.7-ows.2).
+Verify no installation during playback, successful offline installation,
+preserved settings and identity, reconnect, removal of owner, and no
+automatic updates after removal. These are physical acceptance tests,
+not claims of validated behavior.
