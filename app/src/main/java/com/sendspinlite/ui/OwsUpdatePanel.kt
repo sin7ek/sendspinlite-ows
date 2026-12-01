@@ -52,9 +52,10 @@ internal fun owsUpdatePanel(connected: Boolean) {
         file = null
         status = "Checking..."
         try {
-            release = withContext(Dispatchers.IO) {
-                if (localSource.isBlank()) OwsUpdater.check(beta) else OwsUpdater.checkLocal(localSource)
-            }
+            release =
+                withContext(Dispatchers.IO) {
+                    if (localSource.isBlank()) OwsUpdater.check(beta) else OwsUpdater.checkLocal(localSource)
+                }
             status = if (release == null) "No newer release found" else "Update available"
         } catch (e: CancellationException) {
             throw e
