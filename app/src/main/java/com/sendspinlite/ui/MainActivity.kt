@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    PlayerScreen(vm)
+                    playerScreen(vm, window)
                 }
             }
         }
@@ -143,11 +143,17 @@ internal fun Throwable.isAndroidTopOfTaskResumeFailure(): Boolean =
         stackTrace.any { it.className == "android.app.Activity" && it.methodName == "isTopOfTask" }
 
 @Composable
-private fun PlayerScreen(vm: PlayerViewModel) {
+@Suppress("LongMethod", "CyclomaticComplexMethod")
+private fun playerScreen(
+    vm: PlayerViewModel,
+    window: android.view.Window,
+) {
     val ui by vm.ui.collectAsState()
     val discoveredServers by vm.discoveredServers.collectAsState()
     val crashReportingEnabled by vm.crashReportingEnabled.collectAsState()
     val scrollState = rememberScrollState()
+    val endpointSettings = rememberEndpointSettings()
+    applyEndpointDisplay(window, endpointSettings)
 
     // State for title tap counter (5 taps to export logs)
     var titleTapCount by remember { mutableStateOf(0) }
@@ -883,6 +889,8 @@ private fun PlayerScreen(vm: PlayerViewModel) {
             elevation = 2.dp,
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
+                endpointSettingsPanel(endpointSettings)
+                Divider(modifier = Modifier.padding(vertical = 8.dp))
                 // Crash & ANR reporting opt-in toggle
                 Row(
                     modifier =

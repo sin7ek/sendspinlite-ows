@@ -37,6 +37,7 @@ import com.sendspinlite.network.ReconnectPolicy
 import com.sendspinlite.system.AppMemoryPolicy
 import com.sendspinlite.ui.MainActivity
 import com.sendspinlite.ui.PlayerViewModel
+import com.sendspinlite.update.ManagedUpdates
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -300,6 +301,12 @@ class SendspinService : Service() {
         // External ducking intents need a context-registered, exported receiver.
         // Modern Android restricts custom implicit broadcasts to manifest receivers.
         registerIntentReceiver()
+        scope.launch {
+            ManagedUpdates.poll(this@SendspinService) {
+                val state = _uiState.value
+                !state.connected && !state.audioOutputStarted && state.playbackState != "playing"
+            }
+        }
     }
 
     /**
