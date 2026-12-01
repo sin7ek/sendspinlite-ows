@@ -133,11 +133,12 @@ class ManagedUpdateReceiver : BroadcastReceiver() {
         intent: Intent,
     ) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        val message = when (status) {
-            PackageInstaller.STATUS_SUCCESS -> "Managed update installed"
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> "Android requires confirmation; use manual update"
-            else -> "Managed update failed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-        }
+        val message =
+            when (status) {
+                PackageInstaller.STATUS_SUCCESS -> "Managed update installed"
+                PackageInstaller.STATUS_PENDING_USER_ACTION -> "Android requires confirmation; use manual update"
+                else -> "Managed update failed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+            }
         context.getSharedPreferences("ows_updates", Context.MODE_PRIVATE).edit()
             .putString("managed_status", message).apply()
         Log.i("OwsManagedUpdates", message)
