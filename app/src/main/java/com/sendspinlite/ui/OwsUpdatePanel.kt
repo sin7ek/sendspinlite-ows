@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.sendspinlite.BuildConfig
+import com.sendspinlite.update.ManagedUpdates
 import com.sendspinlite.update.OwsUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,7 @@ internal fun owsUpdatePanel(connected: Boolean) {
     val prefs = remember { context.getSharedPreferences("ows_updates", 0) }
     val scope = rememberCoroutineScope()
     var localSource by remember { mutableStateOf(prefs.getString("local_source", "").orEmpty()) }
+    var managedAuto by remember { mutableStateOf(prefs.getBoolean("managed_auto", false)) }
     var beta by remember { mutableStateOf(prefs.getBoolean("beta", false)) }
     var autoCheck by remember { mutableStateOf(prefs.getBoolean("auto_check", false)) }
     var release by remember { mutableStateOf<OwsUpdater.Release?>(null) }
@@ -50,7 +52,9 @@ internal fun owsUpdatePanel(connected: Boolean) {
         file = null
         status = "Checking..."
         try {
-            release = withContext(Dispatchers.IO) { if (localSource.isBlank()) OwsUpdater.check(beta) else OwsUpdater.checkLocal(localSource) }
+            release = withContext(Dispatchers.IO) {
+                if (localSource.isBlank()) OwsUpdater.check(beta) else OwsUpdater.checkLocal(localSource)
+            }
             status = if (release == null) "No newer release found" else "Update available"
         } catch (e: CancellationException) {
             throw e
@@ -61,8 +65,8 @@ internal fun owsUpdatePanel(connected: Boolean) {
         }
     }
 
-    LaunchedEffect(autoCheck, beta, localSource) {
-        if (autoCheck && !busy && localSource.isBlank()) checkRelease()
+    LaunchedEffect(autoCheck, beta) {
+        if (autoCheck && !busy) checkRelease()
     }
 
     Text("Software updates", style = MaterialTheme.typography.h6)
@@ -81,6 +85,21 @@ internal fun owsUpdatePanel(connected: Boolean) {
         singleLine = true,
     )
     Text("Leave empty for GitHub. Local source is an explicit opt-in.")
+    if (ManagedUpdates.isOwner(context)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Managed updates during maintenance", modifier = Modifier.weight(1f))
+            Switch(
+                checked = managedAuto,
+                enabled = localSource.isNotBlank() || managedAuto,
+                onCheckedChange = {
+                    managedAuto = it
+                    prefs.edit().putBoolean("managed_auto", it).remove("managed_last_attempt").apply()
+                },
+            )
+        }
+        Text("Only when the audio service is running but disconnected. Turn off to stop future automatic installs.")
+        Text(prefs.getString("managed_status", "No managed update attempted").orEmpty())
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Include beta releases", modifier = Modifier.weight(1f))
         Switch(checked = beta, enabled = !busy, onCheckedChange = {
