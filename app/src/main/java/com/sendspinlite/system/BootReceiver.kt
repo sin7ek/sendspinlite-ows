@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import com.sendspinlite.service.SendspinService
 
 class BootReceiver : BroadcastReceiver() {
@@ -13,11 +14,15 @@ class BootReceiver : BroadcastReceiver() {
         intent: Intent,
     ) {
         // We use equals() to avoid a NullPointerException
-        if (Intent.ACTION_BOOT_COMPLETED == intent.action) {
+        val boot = intent.action == Intent.ACTION_BOOT_COMPLETED
+        val replaced = intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
+        if (boot || replaced) {
             // Load saved settings from SharedPreferences
             val prefs = context.getSharedPreferences("SendspinPlayerPrefs", Context.MODE_PRIVATE)
 
-            // Auto-start on boot if we have a saved server (no opt-in required)
+            // A manual disconnect always wins over lifecycle-triggered reconnect.
+            val endpointPrefs = context.getSharedPreferences("ows_endpoint", Context.MODE_PRIVATE)
+            if (boot && !endpointPrefs.getBoolean("auto_connect_boot", true)) return
             if (!prefs.getBoolean("connection_enabled", true)) return
             val savedWsUrl = prefs.getString("ws_url", null)
             if (savedWsUrl.isNullOrBlank()) {
@@ -43,17 +48,21 @@ class BootReceiver : BroadcastReceiver() {
                     putExtra("wsUrl", savedWsUrl)
                     putExtra("clientId", deviceId)
                     putExtra("clientName", clientName)
-                    putExtra("fromBoot", "1")
+                    if (boot) putExtra("fromBoot", "1")
                 }
 
             // On Android 12+, BOOT_COMPLETED cannot start a foreground service with media session
             // Use regular startService() instead - the service will run in background mode
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                context.startService(serviceIntent)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(serviceIntent)
-            } else {
-                context.startService(serviceIntent)
+            runCatching {
+                if (boot && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    context.startService(serviceIntent)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(serviceIntent)
+                } else {
+                    context.startService(serviceIntent)
+                }
+            }.onFailure {
+                Log.w("OwsLifecycle", "Automatic service restart failed; open app to reconnect", it)
             }
         }
     }
