@@ -16,6 +16,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+// Shared verification and transport boundary for both update sources.
+@Suppress("TooManyFunctions")
 internal object OwsUpdater {
     private const val API = "https://api.github.com/repos/sin7ek/sendspinlite-ows/releases"
     private const val APK = "SendspinLite-OWS.apk"
@@ -24,7 +26,14 @@ internal object OwsUpdater {
     private const val READ_TIMEOUT_MS = 30_000
     private const val COPY_BUFFER_BYTES = 65_536
 
-    data class Release(val tag: String, val notes: String, val code: Int, val sha: String, val url: String, val local: Boolean = false)
+    data class Release(
+        val tag: String,
+        val notes: String,
+        val code: Int,
+        val sha: String,
+        val url: String,
+        val local: Boolean = false,
+    )
 
     private fun connection(url: String, local: Boolean = false): HttpURLConnection {
         require(URL(url).protocol == "https" || (local && URL(url).protocol == "http"))
