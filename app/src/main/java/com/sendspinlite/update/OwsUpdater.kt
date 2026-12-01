@@ -35,7 +35,10 @@ internal object OwsUpdater {
         val local: Boolean = false,
     )
 
-    private fun connection(url: String, local: Boolean = false): HttpURLConnection {
+    private fun connection(
+        url: String,
+        local: Boolean = false,
+    ): HttpURLConnection {
         require(URL(url).protocol == "https" || (local && URL(url).protocol == "http"))
         return (URL(url).openConnection() as HttpURLConnection).apply {
             if (local) instanceFollowRedirects = false
@@ -45,7 +48,10 @@ internal object OwsUpdater {
         }
     }
 
-    private fun readText(url: String, local: Boolean = false): String {
+    private fun readText(
+        url: String,
+        local: Boolean = false,
+    ): String {
         val conn = connection(url, local)
         try {
             check(conn.responseCode == HttpURLConnection.HTTP_OK) { "GitHub HTTP ${conn.responseCode}" }
@@ -176,7 +182,11 @@ internal object OwsUpdater {
         check(trusted.isNotEmpty() && actual == trusted) { "APK signing certificate differs from installed app" }
     }
 
-    fun verifyDownload(context: Context, file: File, release: Release) {
+    fun verifyDownload(
+        context: Context,
+        file: File,
+        release: Release,
+    ) {
         ApkChecksum.verifyChecksum(file, release.sha)
         verify(context, file, release.code)
     }
