@@ -26,3 +26,15 @@ Next stages:
 5. Integrate mutually exclusive Sendspin/RTP transport selection into the existing foreground service, retaining old Android compatibility and managed update behavior.
 
 No APK build or device test has been performed yet.
+
+## Network qualification update
+
+The probe now accepts 60 or 300 source seconds, packet durations 1000/2500/3000/5000/7500 us, and an optional expected SHA256. Arm before starting the sender; wait for the Listening message. Startup timeout is 120 seconds; after first valid packet the receive window is source duration plus 5 seconds. Missing prefix and tail packets count against qualification. A PASS requires an entered matching hash, complete frame count and no missing or invalid/reordered packets. Copy JSON exports the report. Interarrival intervals are local measurements, not capture-to-play latency.
+
+The companion OpenSurround branch `feature/reference-platform-512` now contains `opensurround.rtp_network_probe`. Example (substitute actual private addresses):
+
+```sh
+.venv/bin/python -m opensurround.rtp_network_probe --bind 192.168.4.1 --target 192.168.4.10:5004 --seconds 60 --packet-us 5000 --output benchmarks/wifi/one-node.json
+```
+
+Targets are ordered; SSRC is target index + 1. For 60 seconds, first endpoint reference SHA256 is `e073e450743a54b38fa3a3671ae74d528b146cb7c5cfc02d47f2fa6d2abdd137`. Stop any existing playback and keep probe foreground. Use a trusted isolated AP. Sender-side success alone cannot establish receiver qualification. These changes have not been built or device-tested.
