@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">SendspinLite-OWS</string>
+    <string name="app_name">OpenSurround Node</string>
     <string name="media_playback_attribution">Media Playback</string>
-    <string name="obtainium_app_url">https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%7B%22id%22%3A%22com.sendspinlite.ows%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fsin7ek%2Fsendspinlite-ows%22%2C%22author%22%3A%22sin7ek%22%2C%22name%22%3A%22SendspinLite-OWS%22%7D</string>
+    <string name="obtainium_app_url">https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%7B%22id%22%3A%22com.sendspinlite.ows%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fsin7ek%2Fsendspinlite-ows%22%2C%22author%22%3A%22sin7ek%22%2C%22name%22%3A%22OpenSurround%20Node%22%7D</string>
 </resources>
