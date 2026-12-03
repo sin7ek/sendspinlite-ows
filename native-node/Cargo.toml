@@ -1,0 +1,13 @@
+[package]
+name = "opensurround-node"
+version = "0.1.0"
+edition = "2021"
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+opensurround-bench = { git = "https://github.com/sin7ek/OpenSurround.git", rev = "063b0afbcf7503c6d53508861a489ff185d8feef" }
+jni = "0.21"
+serde_json = "1"
+[profile.release]
+opt-level = 3
+lto = "thin"
