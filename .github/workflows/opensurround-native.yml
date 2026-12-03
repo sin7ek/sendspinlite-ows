@@ -1,0 +1,60 @@
+name: OpenSurround Node native APK
+on:
+  push:
+    branches: [feature/opensurround-rtp-node]
+    paths:
+      - 'native-node/**'
+      - 'app/**'
+      - '.github/workflows/opensurround-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Install Android tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked
+      - name: Check shared receiver and JNI
+        run: cargo check --manifest-path native-node/Cargo.toml
+      - name: Build debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug -PopensurroundNative=true --stacktrace
+      - name: Verify native libraries and APK signature
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          python3 - "$APK" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
+                  name = f"lib/{abi}/libopensurround_node.so"
+                  assert apk.getinfo(name).file_size > 0, name
+                  print(name, apk.getinfo(name).file_size)
+          PY
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          mkdir -p native-artifact
+          cp "$APK" native-artifact/OpenSurround-Node-native-debug.apk
+          (cd native-artifact && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenSurround-Node-native-debug
+          path: native-artifact/
+          if-no-files-found: error
