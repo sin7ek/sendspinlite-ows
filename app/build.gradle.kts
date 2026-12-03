@@ -6,8 +6,25 @@ plugins {
     id("org.jlleitschuh.gradle.ktlint")
 }
 
+// Opt-in until the native lab has passed physical-device qualification.
+val enableNativeNode = providers.gradleProperty("opensurroundNative").map { it == "true" }.orElse(false)
+val nativeNodeOutput = layout.buildDirectory.dir("generated/opensurround/jniLibs")
+val buildNativeNode by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Cross-compile the pinned Rust receiver for supported Android ABIs"
+    workingDir = rootDir
+    commandLine("cargo", "ndk", "-p", "24", "-t", "arm64-v8a", "-t", "armeabi-v7a", "-t", "x86_64",
+        "-o", nativeNodeOutput.get().asFile.absolutePath, "build", "--release", "--manifest-path", "native-node/Cargo.toml")
+    outputs.dir(nativeNodeOutput)
+    // Cargo manages its own incremental build; always consult it for dependency changes.
+    outputs.upToDateWhen { false }
+}
+
 android {
     namespace = "com.sendspinlite"
+    if (enableNativeNode.get()) {
+        sourceSets.getByName("main").jniLibs.srcDir(nativeNodeOutput)
+    }
     compileSdk = 36
 
     // NDK r27 with explicit 16 KB linker flags in CMake (see app/src/main/cpp/CMakeLists.txt).
@@ -91,6 +108,10 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.isReturnDefaultValues = true
     }
+}
+
+if (enableNativeNode.get()) {
+    tasks.named("preBuild").configure { dependsOn(buildNativeNode) }
 }
 
 dependencies {
