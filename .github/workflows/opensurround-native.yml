@@ -57,8 +57,9 @@ jobs:
       - name: Check shared receiver and JNI
         run: cargo check --manifest-path native-node/Cargo.toml
       - name: Cross-compile native Android libraries
+        working-directory: native-node
         run: |
-          cargo ndk -p 24 -t arm64-v8a -t armeabi-v7a -t x86_64 -o app/build/generated/opensurround/jniLibs build --release --manifest-path native-node/Cargo.toml
+          cargo ndk -p 24 -t arm64-v8a -t armeabi-v7a -t x86_64 -o "$GITHUB_WORKSPACE/app/build/generated/opensurround/jniLibs" build --release
       - name: Build debug APK
         run: |
           chmod +x gradlew
