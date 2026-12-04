@@ -5,6 +5,9 @@ on:
     paths:
       - 'native-node/**'
       - 'app/**'
+      - '*.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
       - '.github/workflows/opensurround-native.yml'
   workflow_dispatch:
 permissions:
@@ -53,10 +56,13 @@ jobs:
           cargo install cargo-ndk --locked
       - name: Check shared receiver and JNI
         run: cargo check --manifest-path native-node/Cargo.toml
+      - name: Cross-compile native Android libraries
+        run: |
+          cargo ndk -p 24 -t arm64-v8a -t armeabi-v7a -t x86_64 -o app/build/generated/opensurround/jniLibs build --release --manifest-path native-node/Cargo.toml
       - name: Build debug APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug -PopensurroundNative=true --stacktrace
+          ./gradlew :app:assembleDebug -PopensurroundNative=true --stacktrace --info --no-configuration-cache
       - name: Verify native libraries and APK signature
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
