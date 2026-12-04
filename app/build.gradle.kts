@@ -12,9 +12,9 @@ val nativeNodeOutput = layout.buildDirectory.dir("generated/opensurround/jniLibs
 val buildNativeNode by tasks.registering(Exec::class) {
     group = "build"
     description = "Cross-compile the pinned Rust receiver for supported Android ABIs"
-    workingDir = rootDir
+    workingDir = rootProject.file("native-node")
     commandLine("cargo", "ndk", "-p", "24", "-t", "arm64-v8a", "-t", "armeabi-v7a", "-t", "x86_64",
-        "-o", nativeNodeOutput.get().asFile.absolutePath, "build", "--release", "--manifest-path", "native-node/Cargo.toml")
+        "-o", nativeNodeOutput.get().asFile.absolutePath, "build", "--release")
     outputs.dir(nativeNodeOutput)
     // Cargo manages its own incremental build; always consult it for dependency changes.
     outputs.upToDateWhen { false }
