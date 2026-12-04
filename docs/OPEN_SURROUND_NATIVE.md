@@ -6,9 +6,11 @@ Experimental, finite single-node V3 sessions on a trusted isolated LAN. Existing
 Install Rust, cargo-ndk, JDK 17, Android SDK 36, NDK 27.0.12077973 and CMake 3.22.1. The pinned OpenSurround Git dependency must be accessible to Cargo.
 ```sh
 git submodule update --init --recursive
-cargo install cargo-ndk --locked
+cargo install cargo-ndk --version 4.1.2 --locked
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+export ANDROID_NDK="$ANDROID_NDK_HOME"
 ./gradlew :app:assembleDebug -PopensurroundNative=true
 ```
 The opt-in Gradle flag includes the Rust library for all three existing ABIs. Normal builds retain Sendspin without the Rust library; the Native Lab reports that it is unavailable. Use the existing signing identity for updates; do not uninstall a managed installation merely to install a debug APK.
