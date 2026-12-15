@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.sendspinlite.BuildConfig
 import com.sendspinlite.update.ManagedUpdates
+import com.sendspinlite.update.ManagedNodeService
 import com.sendspinlite.update.OwsUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +67,8 @@ internal fun owsUpdatePanel(connected: Boolean) {
         }
     }
 
+    LaunchedEffect(Unit) { ManagedNodeService.refresh(context) }
+
     LaunchedEffect(autoCheck, beta) {
         if (autoCheck && !busy) checkRelease()
     }
@@ -77,6 +80,7 @@ internal fun owsUpdatePanel(connected: Boolean) {
         onValueChange = {
             localSource = it
             prefs.edit().putString("local_source", it).apply()
+            if (it.isBlank()) ManagedNodeService.refresh(context)
             release = null
             file = null
             status = "Not checked"
@@ -95,10 +99,12 @@ internal fun owsUpdatePanel(connected: Boolean) {
                 onCheckedChange = {
                     managedAuto = it
                     prefs.edit().putBoolean("managed_auto", it).remove("managed_last_attempt").apply()
+                    ManagedNodeService.refresh(context)
                 },
             )
         }
-        Text("Only when the audio service is running but disconnected. Turn off to stop future automatic installs.")
+        Text("Independent background management; installs only while audio and labs are idle. Turn off to stop automatic installs.")
+        Button(onClick = { ManagedNodeService.refresh(context) }, enabled = managedAuto && localSource.isNotBlank()) { Text("Activate managed maintenance") }
         Text(prefs.getString("managed_status", "No managed update attempted").orEmpty())
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
