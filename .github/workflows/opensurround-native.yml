@@ -14,6 +14,7 @@ permissions:
   contents: read
 jobs:
   native-debug:
+    environment: ows-release
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -81,6 +82,32 @@ jobs:
           mkdir -p native-artifact
           cp "$APK" native-artifact/OpenSurround-Node-native-debug.apk
           (cd native-artifact && sha256sum *.apk > SHA256SUMS)
+      - name: Sign native acceptance APK
+        env:
+          KS_B64: ${{ secrets.OWS_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.OWS_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.OWS_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.OWS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for v in KS_B64 KS_PASS KS_ALIAS KEY_PASS; do test -n "${!v}" || { echo "Missing secret: $v"; exit 1; }; done
+          umask 077
+          ks="$RUNNER_TEMP/ows-native.jks"
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KS_B64" | base64 --decode > "$ks"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p signed-artifact
+          apk=signed-artifact/OpenSurround-Node-native-signed.apk
+          "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out "$apk" native-artifact/OpenSurround-Node-native-debug.apk
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee signed-artifact/CERTIFICATE.txt
+          "$tools/aapt" dump badging "$apk" > signed-artifact/BADGING.txt
+          python3 -c 'import hashlib,json,pathlib; p=pathlib.Path("signed-artifact/OpenSurround-Node-native-signed.apk"); pathlib.Path("signed-artifact/update.json").write_text(json.dumps(dict(package="com.sendspinlite.ows",versionCode=20,version="1.7-ows.4",sha256=hashlib.sha256(p.read_bytes()).hexdigest()),indent=2))'
+          (cd signed-artifact && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenSurround-Node-native-signed
+          path: signed-artifact/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: OpenSurround-Node-native-debug
