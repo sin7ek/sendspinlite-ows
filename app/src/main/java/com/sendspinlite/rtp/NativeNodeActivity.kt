@@ -51,10 +51,11 @@ class NativeNodeActivity : Activity() {
             stop.isEnabled = true
             copy.isEnabled = false
             status.text = "Negotiating clock and session..."
+            com.sendspinlite.update.ManagedUpdates.beginLab()
             Thread {
                 val result = try { receiver.execute(ip, r, l, sound) } catch (e: Exception) {
                     org.json.JSONObject().put("qualified", false).put("error", e.message ?: e.javaClass.simpleName).toString()
-                }
+                } finally { com.sendspinlite.update.ManagedUpdates.endLab() }
                 runOnUiThread {
                     node = null
                     if (!isDestroyed) {
