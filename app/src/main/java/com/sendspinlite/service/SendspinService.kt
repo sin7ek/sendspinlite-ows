@@ -301,11 +301,10 @@ class SendspinService : Service() {
         // External ducking intents need a context-registered, exported receiver.
         // Modern Android restricts custom implicit broadcasts to manifest receivers.
         registerIntentReceiver()
-        scope.launch {
-            ManagedUpdates.poll(this@SendspinService) {
-                val state = _uiState.value
-                !state.connected && !state.audioOutputStarted && state.playbackState != "playing"
-            }
+        ManagedUpdates.setPlaybackGuard {
+            val state = _uiState.value
+            !state.connected && !state.audioOutputStarted && state.playbackState != "playing" &&
+                !state.status.startsWith("connecting")
         }
     }
 
@@ -552,6 +551,7 @@ class SendspinService : Service() {
         autoUnduckJob = null
 
         scope.cancel()
+        ManagedUpdates.setPlaybackGuard(null)
         super.onDestroy()
     }
 
