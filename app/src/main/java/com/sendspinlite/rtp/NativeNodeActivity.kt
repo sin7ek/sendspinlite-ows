@@ -21,7 +21,7 @@ class NativeNodeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 24, 24, 24)
         }
-        val host = EditText(this).apply { hint = "NUC private IPv4 address" }
+        val host = EditText(this).apply { setText("10.77.0.1"); hint = "NUC private IPv4 address" }
         val remote = EditText(this).apply { setText("5005"); inputType = 2; hint = "Master UDP port" }
         val local = EditText(this).apply { setText("5006"); inputType = 2; hint = "Node UDP port" }
         val play = CheckBox(this).apply { text = "Experimental sound (low volume; synthetic test signal)" }
@@ -41,7 +41,7 @@ class NativeNodeActivity : Activity() {
                 return@setOnClickListener
             }
             if (node != null) return@setOnClickListener
-            val receiver = try { NativeNode() } catch (e: LinkageError) {
+            val receiver = try { NativeNode(applicationContext) } catch (e: LinkageError) {
                 status.text = "Native library unavailable: ${e.message}"
                 return@setOnClickListener
             }

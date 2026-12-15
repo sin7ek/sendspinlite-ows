@@ -1,5 +1,13 @@
 package com.sendspinlite.rtp
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.ParcelFileDescriptor
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import org.json.JSONObject
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -8,7 +16,39 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Experimental playback sink. AudioTrack presentation timing is not yet synchronized. */
-class NativeNode {
+class NativeNode(private val context: Context) {
+    private var networkInfo = JSONObject()
+    private var targetHost = ""
+
+    /** Called from JNI before UDP connect; transfer an independently owned fd to Rust. */
+    fun openWifiSocket(port: Int): Int {
+        return try {
+            val cm = context.getSystemService(ConnectivityManager::class.java)
+            val target = java.net.InetAddress.getByName(targetHost)
+            val wifi = cm.allNetworks.filter { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+            val network = wifi.firstOrNull { n -> cm.getLinkProperties(n)?.routes?.any { route -> !route.isDefaultRoute && route.matches(target) } == true }
+                ?: error("No Wi-Fi network has a local route to the master")
+            val lp = cm.getLinkProperties(network) ?: error("Wi-Fi link properties missing")
+            val source = lp.linkAddresses.firstOrNull { it.address is Inet4Address && android.net.IpPrefix(it.address, it.prefixLength).contains(target) }?.address
+                ?: error("Master not on selected Wi-Fi IPv4 subnet")
+            networkInfo.put("network_handle", network.networkHandle).put("interface", lp.interfaceName).put("wifi_ipv4", source.hostAddress).put("default_network", cm.activeNetwork == network)
+            // TCP reachability comparison: closed port is distinct from route timeout.
+            val tcp = runCatching { network.socketFactory.createSocket().use { it.connect(InetSocketAddress(target, 8938), 800) }; "connected" }.getOrElse { it.javaClass.simpleName + ": " + it.message }
+            networkInfo.put("tcp_8938", tcp)
+            DatagramSocket(null).use { socket ->
+                network.bindSocket(socket)
+                socket.bind(InetSocketAddress(source, port))
+                networkInfo.put("bound_udp", socket.localSocketAddress.toString())
+                ParcelFileDescriptor.fromDatagramSocket(socket).use { original ->
+                    ParcelFileDescriptor.dup(original.fileDescriptor).detachFd()
+                }
+            }
+        } catch (e: Exception) {
+            networkInfo.put("setup_error", e.javaClass.simpleName + ": " + e.message)
+            -1
+        }
+    }
+
     private val queue = ArrayBlockingQueue<ByteArray>(64)
     private val pool = ArrayBlockingQueue<ByteArray>(65)
     private val failed = AtomicBoolean(false)
@@ -42,6 +82,8 @@ class NativeNode {
 
     fun execute(host: String, remote: Int, local: Int, play: Boolean): String {
         if (stopped.get()) return "{\"qualified\":false,\"error\":\"cancelled\"}"
+        targetHost = host
+        networkInfo = JSONObject()
         repeat(65) { pool.add(ByteArray(1462)) }
         val writer = if (play) Thread { writeAudio() }.also { it.start() } else null
         val result = try {
@@ -52,6 +94,7 @@ class NativeNode {
             writer?.join()
         }
         return org.json.JSONObject(result).apply {
+            put("android_network", networkInfo)
             put("audio_frames_written", framesWritten)
             put("audio_underruns", underruns)
             put("audio_error", sinkError ?: org.json.JSONObject.NULL)

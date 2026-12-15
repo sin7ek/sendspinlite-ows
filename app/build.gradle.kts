@@ -34,8 +34,8 @@ android {
         applicationId = "com.sendspinlite.ows"
         minSdk = 24
         targetSdk = 36
-        versionCode = 22
-        versionName = "1.7-ows.6"
+        versionCode = 23
+        versionName = "1.7-ows.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Set SENTRY_DSN to include crash reporting in the build.
