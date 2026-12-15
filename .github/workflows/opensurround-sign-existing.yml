@@ -1,0 +1,63 @@
+name: OpenSurround Node sign existing native APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: ows-release
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: OpenSurround-Node-native-debug
+          run-id: 47314882088
+          github-token: ${{ github.token }}
+          path: input
+      - name: Verify pinned input and install tools
+        run: |
+          set -euo pipefail
+          cd input
+          sha256sum -c SHA256SUMS
+          echo 'b49af40dc9b04785020d48a71f8ec6eda6dcc15c6c5f56261186ba73b991b233  OpenSurround-Node-native-debug.apk' | sha256sum -c -
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
+      - name: Sign pinned APK
+        env:
+          KS_B64: ${{ secrets.OWS_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.OWS_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.OWS_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.OWS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for v in KS_B64 KS_PASS KS_ALIAS KEY_PASS; do test -n "${!v}" || { echo "Missing secret: $v"; exit 1; }; done
+          umask 077
+          ks="$RUNNER_TEMP/ows-signing.jks"
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KS_B64" | base64 --decode > "$ks"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          src=input/OpenSurround-Node-native-debug.apk
+          mkdir -p dist
+          "$tools/apksigner" verify "$src"
+          "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out dist/OpenSurround-Node-native-signed.apk "$src"
+      - name: Verify signed APK and metadata
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk=dist/OpenSurround-Node-native-signed.apk
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee dist/CERTIFICATE.txt
+          "$tools/aapt" dump badging "$apk" > dist/BADGING.txt
+          grep -F "package: name='com.sendspinlite.ows' versionCode='19' versionName='1.7-ows.3'" dist/BADGING.txt
+          python3 -c 'import zipfile; a=zipfile.ZipFile("input/OpenSurround-Node-native-debug.apk"); b=zipfile.ZipFile("dist/OpenSurround-Node-native-signed.apk"); names=lambda z: {n for n in z.namelist() if not n.startswith("META-INF/")}; assert names(a)==names(b); assert all(a.read(n)==b.read(n) for n in names(a)); assert all("lib/"+abi+"/libopensurround_node.so" in names(b) for abi in ("arm64-v8a","armeabi-v7a","x86_64"))'
+          (cd dist && sha256sum *.apk > SHA256SUMS)
+          printf '%s\n' 'Source run: 47314882088' 'Source commit: df0d61c6bd5cc4c0803752a1bfbf9f67e69eb456' 'Experimental debug APK; physical acceptance pending.' > dist/PROVENANCE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenSurround-Node-native-signed
+          path: dist/
+          if-no-files-found: error
