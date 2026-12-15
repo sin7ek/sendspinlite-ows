@@ -25,12 +25,13 @@ class NativeNodeActivity : Activity() {
         val remote = EditText(this).apply { setText("5005"); inputType = 2; hint = "Master UDP port" }
         val local = EditText(this).apply { setText("5006"); inputType = 2; hint = "Node UDP port" }
         val play = CheckBox(this).apply { text = "Experimental sound (low volume; synthetic test signal)" }
+        val lowLatency = CheckBox(this).apply { text = "Low latency Wi-Fi lock"; isChecked = true }
         val start = Button(this).apply { text = "Connect native V3" }
         val stop = Button(this).apply { text = "Stop"; isEnabled = false }
         val copy = Button(this).apply { text = "Copy JSON"; isEnabled = false }
         val status = TextView(this).apply { text = "Start the master first. Keep this screen open. No verified physical synchronization." }
         var report = ""
-        listOf(host, remote, local, play, start, stop, copy, status).forEach { panel.addView(it) }
+        listOf(host, remote, local, play, lowLatency, start, stop, copy, status).forEach { panel.addView(it) }
         setContentView(ScrollView(this).apply { addView(panel) })
         start.setOnClickListener {
             val ip = host.text.toString().trim()
@@ -47,13 +48,14 @@ class NativeNodeActivity : Activity() {
             }
             node = receiver
             val sound = play.isChecked
+            val lockWifi = lowLatency.isChecked
             start.isEnabled = false
             stop.isEnabled = true
             copy.isEnabled = false
-            status.text = "Negotiating clock and session..."
+            status.text = "Negotiating clock and session (32–128 probes)..."
             com.sendspinlite.update.ManagedUpdates.beginLab()
             Thread {
-                val result = try { receiver.execute(ip, r, l, sound) } catch (e: Exception) {
+                val result = try { receiver.execute(ip, r, l, sound, lockWifi) } catch (e: Exception) {
                     org.json.JSONObject().put("qualified", false).put("error", e.message ?: e.javaClass.simpleName).toString()
                 } finally { com.sendspinlite.update.ManagedUpdates.endLab() }
                 runOnUiThread {

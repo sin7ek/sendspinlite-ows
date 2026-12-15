@@ -5,7 +5,7 @@ edition = "2021"
 [lib]
 crate-type = ["cdylib"]
 [dependencies]
-opensurround-bench = { git = "https://github.com/sin7ek/OpenSurround.git", rev = "f52d5b16d1d4f8ed073e877eb2bcfc528757c055" }
+opensurround-bench = { git = "https://github.com/sin7ek/OpenSurround.git", rev = "4bad476aa63b45c9ab753f586df57665730c9de6" }
 jni = "0.21"
 serde_json = "1"
 [profile.release]

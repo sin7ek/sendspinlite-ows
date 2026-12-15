@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.ParcelFileDescriptor
+import android.net.wifi.WifiManager
+import android.os.Build
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetSocketAddress
@@ -80,18 +82,37 @@ class NativeNode(private val context: Context) {
         cancel()
     }
 
-    fun execute(host: String, remote: Int, local: Int, play: Boolean): String {
+    fun execute(host: String, remote: Int, local: Int, play: Boolean, lowLatency: Boolean = true): String {
         if (stopped.get()) return "{\"qualified\":false,\"error\":\"cancelled\"}"
         targetHost = host
         networkInfo = JSONObject()
         repeat(65) { pool.add(ByteArray(1462)) }
         val writer = if (play) Thread { writeAudio() }.also { it.start() } else null
+        var wifiLock: WifiManager.WifiLock? = null
         val result = try {
+            networkInfo.put("wifi_lock_requested", lowLatency)
+            if (lowLatency) {
+                try {
+                    val wifi = context.getSystemService(WifiManager::class.java)
+                    val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                    wifiLock = wifi.createWifiLock(mode, "OpenSurround:NativeLab").apply {
+                        setReferenceCounted(false)
+                    }
+                    wifiLock.acquire()
+                    networkInfo.put("wifi_lock_mode", mode).put("wifi_lock_acquired", wifiLock.isHeld)
+                } catch (e: Exception) {
+                    networkInfo.put("wifi_lock_acquired", false).put("wifi_lock_error", e.toString())
+                }
+            }
             if (stopped.get()) "{\"qualified\":false,\"error\":\"cancelled\"}"
             else run(host, remote, local, play)
         } finally {
-            finished.set(true)
-            writer?.join()
+            try {
+                finished.set(true)
+                writer?.join()
+            } finally {
+                wifiLock?.let { lock -> if (lock.isHeld) lock.release() }
+            }
         }
         return org.json.JSONObject(result).apply {
             put("android_network", networkInfo)
