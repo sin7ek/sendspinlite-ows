@@ -16,12 +16,21 @@ import java.io.File
 
 internal object ManagedUpdates {
     private const val PREFS = "ows_updates"
-    private const val INTERVAL_MS = 60_000L
+    private const val INTERVAL_MS = 10_000L
     private const val TAG = "OwsManagedUpdates"
     private const val LAST_ATTEMPT = "managed_last_attempt"
 
     fun isOwner(context: Context): Boolean =
         context.getSystemService(DevicePolicyManager::class.java)?.isDeviceOwnerApp(context.packageName) == true
+
+    @Volatile private var playbackIdle: (() -> Boolean)? = null
+    private val labCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+    fun setPlaybackGuard(guard: (() -> Boolean)?) { playbackIdle = guard }
+    fun beginLab() { labCount.incrementAndGet() }
+    fun endLab() { labCount.decrementAndGet() }
+    fun audioIdle(): Boolean = labCount.get() == 0 && (playbackIdle?.invoke() ?: true)
+    fun enabled(context: Context): Boolean = source(context) != null
 
     private fun source(context: Context): String? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -37,17 +46,17 @@ internal object ManagedUpdates {
     ) {
         while (true) {
             delay(INTERVAL_MS)
-            if (!isOffline()) continue
             try {
                 withContext(Dispatchers.IO) {
                     source(context)?.let { reportStatus(context, it) }
-                    checkAndInstall(context, isOffline)
+                    if (isOffline()) checkAndInstall(context, isOffline)
                     source(context)?.let { reportStatus(context, it) }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Managed update check failed", e)
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("managed_status", "Check failed: " + (e.message ?: e.javaClass.simpleName)).apply()
             }
         }
     }
@@ -93,6 +102,8 @@ internal object ManagedUpdates {
         if (prefs.getInt(LAST_ATTEMPT, 0) >= release.code) return
         val installer = context.packageManager.packageInstaller
         if (installer.mySessions.isNotEmpty()) return
+        prefs.edit().putString("managed_status", "Downloading " + release.tag).apply()
+        reportStatus(context, endpoint)
         val file = OwsUpdater.download(context, release)
         try {
             if (!isOffline() || source(context) != endpoint) return
@@ -128,6 +139,11 @@ internal object ManagedUpdates {
                     prefs.edit().putInt(LAST_ATTEMPT, release.code)
                         .putString("managed_status", "Installing " + release.tag).commit(),
                 ) { "Could not persist update attempt" }
+                reportStatus(context, endpoint)
+                if (!isOffline() || source(context) != endpoint) {
+                    prefs.edit().remove(LAST_ATTEMPT).putString("managed_status", "Deferred: audio active").apply()
+                    return
+                }
                 session.commit(result.intentSender)
                 committed = true
             }
