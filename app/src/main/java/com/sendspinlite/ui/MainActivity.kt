@@ -884,6 +884,10 @@ private fun playerScreen(
         // Settings section
         Divider()
         Text("Settings", style = MaterialTheme.typography.h6)
+        OutlinedButton(onClick = {
+            vm.disconnect()
+            context.startActivity(android.content.Intent(context, com.sendspinlite.rtp.NativeNodeActivity::class.java))
+        }) { Text("OpenSurround Native Lab") }
         Card(
             modifier = Modifier.fillMaxWidth(),
             elevation = 2.dp,
