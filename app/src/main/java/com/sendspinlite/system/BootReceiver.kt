@@ -17,6 +17,7 @@ class BootReceiver : BroadcastReceiver() {
         val boot = intent.action == Intent.ACTION_BOOT_COMPLETED
         val replaced = intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         if (!boot && !replaced) return
+        com.sendspinlite.update.ManagedNodeService.refresh(context)
         val serviceIntent = connectionIntent(context, boot) ?: return
         runCatching {
             startEndpoint(context, serviceIntent, boot)
