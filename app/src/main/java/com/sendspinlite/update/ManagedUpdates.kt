@@ -39,11 +39,44 @@ internal object ManagedUpdates {
             delay(INTERVAL_MS)
             if (!isOffline()) continue
             try {
-                withContext(Dispatchers.IO) { checkAndInstall(context, isOffline) }
+                withContext(Dispatchers.IO) {
+                    source(context)?.let { reportStatus(context, it) }
+                    checkAndInstall(context, isOffline)
+                    source(context)?.let { reportStatus(context, it) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Managed update check failed", e)
+            }
+        }
+    }
+
+    private fun reportStatus(context: Context, endpoint: String) {
+        runCatching {
+            val url = java.net.URL(endpoint.trimEnd('/') + "/status")
+            require(url.protocol == "http" || url.protocol == "https")
+            val conn = url.openConnection() as java.net.HttpURLConnection
+            try {
+                conn.instanceFollowRedirects = false
+                conn.connectTimeout = 3000
+                conn.readTimeout = 3000
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val body = org.json.JSONObject()
+                    .put("package", context.packageName)
+                    .put("versionCode", com.sendspinlite.BuildConfig.VERSION_CODE)
+                    .put("version", com.sendspinlite.BuildConfig.VERSION_NAME)
+                    .put("owner", isOwner(context))
+                    .put("status", prefs.getString("managed_status", "Ready"))
+                    .toString().toByteArray(Charsets.UTF_8)
+                conn.setFixedLengthStreamingMode(body.size)
+                conn.outputStream.use { it.write(body) }
+                conn.responseCode
+            } finally {
+                conn.disconnect()
             }
         }
     }
