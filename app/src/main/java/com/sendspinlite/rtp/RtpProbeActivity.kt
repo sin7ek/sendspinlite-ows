@@ -77,6 +77,7 @@ class RtpProbeActivity : Activity() {
             copy.isEnabled = false
             start.isEnabled = false
             stop.isEnabled = true
+            com.sendspinlite.update.ManagedUpdates.beginLab()
             worker = Thread {
                 val digest = MessageDigest.getInstance("SHA-256")
                 var packets = 0L
@@ -153,6 +154,7 @@ class RtpProbeActivity : Activity() {
                 } finally {
                     socket = null
                     running.set(false)
+                    com.sendspinlite.update.ManagedUpdates.endLab()
                     val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
                     val missing = gaps + (total - next) / step
                     val match = expected.isNotEmpty() && hash == expected && frames == total
