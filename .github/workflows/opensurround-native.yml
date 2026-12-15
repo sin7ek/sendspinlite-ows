@@ -101,7 +101,16 @@ jobs:
           "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out "$apk" native-artifact/OpenSurround-Node-native-debug.apk
           "$tools/apksigner" verify --verbose --print-certs "$apk" | tee signed-artifact/CERTIFICATE.txt
           "$tools/aapt" dump badging "$apk" > signed-artifact/BADGING.txt
-          python3 -c 'import hashlib,json,pathlib; p=pathlib.Path("signed-artifact/OpenSurround-Node-native-signed.apk"); pathlib.Path("signed-artifact/update.json").write_text(json.dumps(dict(package="com.sendspinlite.ows",versionCode=int(__import__('re').search(r"versionCode='(\d+)'",pathlib.Path('signed-artifact/BADGING.txt').read_text()).group(1)),version=__import__('re').search(r"versionName='([^']+)'",pathlib.Path('signed-artifact/BADGING.txt').read_text()).group(1),sha256=hashlib.sha256(p.read_bytes()).hexdigest()),indent=2))'
+          python3 - <<'PY'
+          import hashlib, json, pathlib, re
+          root = pathlib.Path("signed-artifact")
+          apk = root / "OpenSurround-Node-native-signed.apk"
+          badging = (root / "BADGING.txt").read_text()
+          code = int(re.search(r"versionCode='(\d+)'", badging).group(1))
+          version = re.search(r"versionName='([^']+)'", badging).group(1)
+          assert "package: name='com.sendspinlite.ows'" in badging
+          (root / "update.json").write_text(json.dumps(dict(package="com.sendspinlite.ows",versionCode=code,version=version,sha256=hashlib.sha256(apk.read_bytes()).hexdigest()),indent=2))
+          PY
           (cd signed-artifact && sha256sum *.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
